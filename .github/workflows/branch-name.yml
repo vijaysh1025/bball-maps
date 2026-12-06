@@ -1,0 +1,16 @@
+name: branch-name
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  check-branch-name:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check branch name
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ ! "$HEAD_REF" =~ ^(feature|bugfix)- ]]; then
+            echo "Branch '$HEAD_REF' must start with feature- or bugfix-"
+            exit 1
+          fi
