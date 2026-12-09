@@ -1,0 +1,91 @@
+query Teams {
+  currentSeason
+  teams {
+    ...TeamFields
+  }
+}
+
+query TopPlayers($season: Int) {
+  topPlayers(season: $season, first: 30) {
+    attempts
+    fgPct
+    player {
+      ...PlayerFields
+    }
+  }
+}
+
+query Search($query: String!) {
+  search(query: $query, first: 10) {
+    teams {
+      ...TeamFields
+    }
+    players {
+      ...PlayerFields
+    }
+  }
+}
+
+query ShotChart($filter: ShotFilterInput!) {
+  shotChart(filter: $filter) {
+    games
+    totals {
+      attempts
+      makes
+      fgPct
+      threeAttempts
+      fg3Pct
+      efgPct
+      points
+    }
+    zones {
+      zone
+      attempts
+      makes
+      fgPct
+    }
+    leagueBaseline {
+      zone
+      fgPct
+    }
+    shots {
+      id
+      x
+      y
+      made
+      pointsAttempted
+      zone
+      period
+      clock
+      shotType
+      distanceFt
+      gameDate
+      opponent
+      shooterName
+    }
+  }
+}
+
+fragment TeamFields on Team {
+  id
+  abbreviation
+  displayName
+  shortName
+  location
+  color
+  logoUrl
+  conference
+}
+
+fragment PlayerFields on Player {
+  id
+  fullName
+  position
+  jersey
+  headshotUrl
+  team {
+    id
+    abbreviation
+    color
+  }
+}

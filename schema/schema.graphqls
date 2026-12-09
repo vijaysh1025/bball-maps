@@ -1,0 +1,168 @@
+schema {
+  query: Query
+}
+
+"Marks the field, argument, input field or enum value as deprecated"
+directive @deprecated(
+    "The reason for the deprecation"
+    reason: String! = "No longer supported"
+  ) on FIELD_DEFINITION | ARGUMENT_DEFINITION | ENUM_VALUE | INPUT_FIELD_DEFINITION
+
+"This directive disables error propagation when a non nullable field returns null for the given operation."
+directive @experimental_disableErrorPropagation on QUERY | MUTATION | SUBSCRIPTION
+
+"Directs the executor to include this field or fragment only when the `if` argument is true"
+directive @include(
+    "Included when true."
+    if: Boolean!
+  ) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+
+"Indicates an Input Object is a OneOf Input Object."
+directive @oneOf on INPUT_OBJECT
+
+"Directs the executor to skip this field or fragment when the `if` argument is true."
+directive @skip(
+    "Skipped when true."
+    if: Boolean!
+  ) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+
+"Exposes a URL that specifies the behaviour of this scalar."
+directive @specifiedBy(
+    "The URL that specifies the behaviour of this scalar."
+    url: String!
+  ) on SCALAR
+
+type Player {
+  fullName: String!
+  headshotUrl: String
+  id: ID!
+  jersey: String
+  position: String
+  team: Team
+}
+
+type PlayerVolume {
+  attempts: Int!
+  fgPct: Float!
+  player: Player!
+}
+
+type Query {
+  "ESPN season year of the latest season with games, e.g. 2027 for 2026-27"
+  currentSeason: Int!
+  player(id: ID!): Player
+  search(first: Int, query: String!): SearchResults!
+  seasons: [Int!]!
+  shotChart(filter: ShotFilterInput!): ShotChart!
+  team(id: ID!): Team
+  teams(conference: Conference): [Team!]!
+  "Players with the most field-goal attempts this season"
+  topPlayers(first: Int, season: Int): [PlayerVolume!]!
+}
+
+type SearchResults {
+  players: [Player!]!
+  teams: [Team!]!
+}
+
+type Shot {
+  clock: String!
+  distanceFt: Int
+  gameDate: String!
+  gameId: ID!
+  id: ID!
+  made: Boolean!
+  opponent: String!
+  period: Int!
+  points: Int!
+  pointsAttempted: Int!
+  shooterId: ID!
+  shooterName: String!
+  shotType: String!
+  "Court feet across, 0..50"
+  x: Float!
+  "Court feet from the baseline"
+  y: Float!
+  zone: ShotZone!
+}
+
+type ShotChart {
+  games: Int!
+  leagueBaseline: [ZoneSplit!]!
+  shots: [Shot!]!
+  totals: ShotTotals!
+  zones: [ZoneSplit!]!
+}
+
+type ShotTotals {
+  attempts: Int!
+  efgPct: Float!
+  fg3Pct: Float!
+  fgPct: Float!
+  makes: Int!
+  points: Int!
+  threeAttempts: Int!
+  threeMakes: Int!
+}
+
+type Team {
+  abbreviation: String!
+  altColor: String
+  "Hex colour without #, from ESPN"
+  color: String
+  conference: Conference
+  displayName: String!
+  id: ID!
+  location: String!
+  logoUrl: String
+  roster: [Player!]!
+  shortName: String!
+}
+
+type ZoneSplit {
+  attempts: Int!
+  fgPct: Float!
+  makes: Int!
+  zone: ShotZone!
+}
+
+enum Conference {
+  EAST
+  WEST
+}
+
+enum HomeAway {
+  AWAY
+  HOME
+}
+
+enum SeasonType {
+  PLAY_IN
+  POSTSEASON
+  PRESEASON
+  REGULAR
+}
+
+enum ShotZone {
+  ABOVE_BREAK_3
+  BACKCOURT
+  LEFT_CORNER_3
+  MIDRANGE
+  PAINT
+  RESTRICTED_AREA
+  RIGHT_CORNER_3
+}
+
+"Which shots to show. Pick a player or a team (or neither for the whole league)."
+input ShotFilterInput {
+  homeAway: HomeAway
+  lastNGames: Int
+  made: Boolean
+  opponentId: ID
+  periods: [Int!]
+  playerId: ID
+  season: Int!
+  seasonType: SeasonType
+  teamId: ID
+  zones: [ShotZone!]
+}

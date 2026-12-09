@@ -1,0 +1,18 @@
+.gradle/
+build/
+.kotlin/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.cxx/
+xcuserdata/
+*.xcworkspace/xcuserdata/
+DerivedData/
+
+# raw ESPN response archive (local "object storage")
+backend/data/
+
+# secrets
+.env
