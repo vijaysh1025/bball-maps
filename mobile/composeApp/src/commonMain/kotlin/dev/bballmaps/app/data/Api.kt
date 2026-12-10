@@ -28,33 +28,33 @@ class Api(baseUrl: String = serverBaseUrl) {
         .build()
 
     suspend fun teams(): TeamsQuery.Data =
-        apollo.query(TeamsQuery()).fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrThrow()
+        apollo.query(TeamsQuery()).fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrError()
 
     suspend fun topPlayers(season: Int): List<TopPlayersQuery.TopPlayer> =
         apollo.query(TopPlayersQuery(Optional.present(season))).fetchPolicy(FetchPolicy.CacheFirst)
-            .execute().dataOrThrow().topPlayers
+            .execute().dataOrError().topPlayers
 
     suspend fun search(text: String): SearchQuery.Search =
-        apollo.query(SearchQuery(text)).fetchPolicy(FetchPolicy.NetworkFirst).execute().dataOrThrow().search
+        apollo.query(SearchQuery(text)).fetchPolicy(FetchPolicy.NetworkFirst).execute().dataOrError().search
 
     suspend fun shotChart(filter: ShotFilterInput): ShotChartQuery.ShotChart =
-        apollo.query(ShotChartQuery(filter)).fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrThrow().shotChart
+        apollo.query(ShotChartQuery(filter)).fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrError().shotChart
 
     /** Recent games for a team or a player, newest first. */
     suspend fun games(season: Int, teamId: String?, playerId: String?): List<GamesQuery.Game> =
         apollo.query(GamesQuery(Optional.present(season), Optional.presentIfNotNull(teamId), Optional.presentIfNotNull(playerId)))
-            .fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrThrow().games
+            .fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrError().games
 
     suspend fun game(id: String): GameQuery.Game =
-        apollo.query(GameQuery(id)).fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrThrow().game
+        apollo.query(GameQuery(id)).fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrError().game
             ?: throw ApiException("Game not found")
 
     /** Not cached: the same question can follow a different screen. */
     suspend fun askGame(gameId: String, question: String, current: String?): AskGameQuery.AskGame =
         apollo.query(AskGameQuery(gameId, question, Optional.presentIfNotNull(current)))
-            .fetchPolicy(FetchPolicy.NetworkOnly).execute().dataOrThrow().askGame
+            .fetchPolicy(FetchPolicy.NetworkOnly).execute().dataOrError().askGame
 
-    private fun <D : com.apollographql.apollo.api.Operation.Data> com.apollographql.apollo.api.ApolloResponse<D>.dataOrThrow(): D {
+    private fun <D : com.apollographql.apollo.api.Operation.Data> com.apollographql.apollo.api.ApolloResponse<D>.dataOrError(): D {
         exception?.let { throw ApiException("Can't reach the server at $serverBaseUrl (${it.message})") }
         // graphql-kotlin prefixes resolver errors with "Exception while fetching data (/field) : "
         errors?.firstOrNull()?.let { throw ApiException(it.message.substringAfter(") : ")) }

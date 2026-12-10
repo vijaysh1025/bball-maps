@@ -294,7 +294,7 @@ private fun Filters(state: GameUiState, awayAbbr: String, homeAbbr: String, onCh
             FilterChip(selected = name != null, onClick = { playerMenu = true }, label = { Text(name ?: "Player ▾") })
             DropdownMenu(expanded = playerMenu, onDismissRequest = { playerMenu = false }) {
                 DropdownMenuItem(text = { Text("All players") }, onClick = { onChange(f.copy(playerId = null)); playerMenu = false })
-                state.players.sortedWith(compareBy({ it.teamId == homeId }, { it.name })).forEach { p ->
+                state.players.sortedWith(compareBy<GamePlayer>({ it.teamId == homeId }, { it.name })).forEach { p ->
                     DropdownMenuItem(
                         text = { Text("${if (p.teamId == homeId) homeAbbr else awayAbbr} · ${p.name}") },
                         onClick = { onChange(f.copy(playerId = p.id, team = null)); playerMenu = false },
