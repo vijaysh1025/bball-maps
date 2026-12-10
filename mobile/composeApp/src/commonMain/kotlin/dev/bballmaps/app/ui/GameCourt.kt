@@ -95,7 +95,7 @@ fun GameCourt(
                     val fx = pos.x / k
                     val fy = pos.y / k
                     val nearest = currentShots.value.minByOrNull { hypot(it.x - fx, it.y - fy) }
-                    onTap(nearest?.takeIf { hypot(it.x - fx, it.y - fy) < 2.5f }?.playId)
+                    onTap(nearest?.takeIf { hypot(it.x - fx, it.y - fy) < 3f }?.playId)
                 }
             },
     ) {
@@ -114,17 +114,17 @@ fun GameCourt(
             val alpha = p.coerceIn(0f, 1f) * if (focus) 1f else 0.22f
             // drops from above: big and faint, then lands at full size (spring overshoots a little)
             val scale = 1f + (1f - p) * 1.6f
-            if (s.made) drawCircle(s.color.copy(alpha = 0.9f * alpha), radius = k * 0.36f * scale, center = c)
-            else drawCircle(s.color.copy(alpha = 0.85f * alpha), radius = k * 0.3f * scale, center = c, style = Stroke(k * 0.12f))
+            if (s.made) drawCircle(s.color.copy(alpha = 0.9f * alpha), radius = k * 0.58f * scale, center = c)
+            else drawCircle(s.color.copy(alpha = 0.85f * alpha), radius = k * 0.48f * scale, center = c, style = Stroke(k * 0.2f))
             if (dimOthers && s.playId in highlightIds) {
-                drawCircle(ringColor.copy(alpha = alpha), radius = k * 0.75f, center = c, style = Stroke(k * 0.12f))
+                drawCircle(ringColor.copy(alpha = alpha), radius = k * 1.05f, center = c, style = Stroke(k * 0.18f))
             }
             if (s.playId == latest && ripple.value < 1f) {
                 val r = ripple.value
-                drawCircle(s.color.copy(alpha = (1f - r) * 0.8f), radius = k * (0.4f + r * 2.6f), center = c, style = Stroke(k * 0.14f))
+                drawCircle(s.color.copy(alpha = (1f - r) * 0.8f), radius = k * (0.6f + r * 3f), center = c, style = Stroke(k * 0.22f))
             }
             if (s.playId == selectedId) {
-                drawCircle(ringColor, radius = k * 1f, center = c, style = Stroke(k * 0.2f))
+                drawCircle(ringColor, radius = k * 1.3f, center = c, style = Stroke(k * 0.26f))
             }
         }
     }

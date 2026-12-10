@@ -124,15 +124,15 @@ private fun shotPoint(s: ShotChartQuery.Shot, k: Float) =
     Offset((s.x.toFloat() + jitter(s.id, 1)) * k, (s.y.toFloat() + jitter(s.id, 2)) * k)
 
 internal fun DrawScope.drawCourtLines(k: Float, line: Color) {
-    val stroke = Stroke(width = k * 0.16f)
+    val stroke = Stroke(width = k * 0.28f)
     fun o(x: Float, y: Float) = Offset(x * k, y * k)
     fun sz(w: Float, h: Float) = Size(w * k, h * k)
 
     drawRect(line, o(0f, 0f), sz(COURT_W, COURT_H), style = stroke)
     drawRect(line, o(17f, 0f), sz(16f, 19f), style = stroke)                       // key
     drawCircle(line, 6f * k, o(25f, 19f), style = stroke)                           // free-throw circle
-    drawLine(line, o(22f, 4f), o(28f, 4f), k * 0.3f)                                // backboard
-    drawCircle(Orange, 0.75f * k, o(HOOP_X, HOOP_Y), style = Stroke(k * 0.2f))      // rim
+    drawLine(line, o(22f, 4f), o(28f, 4f), k * 0.45f)                                // backboard
+    drawCircle(Orange, 0.75f * k, o(HOOP_X, HOOP_Y), style = Stroke(k * 0.32f))      // rim
     drawArc(line, 0f, 180f, false, o(HOOP_X - 4f, HOOP_Y - 4f), sz(8f, 8f), style = stroke) // restricted area
     // three-point line: straight corners, then the arc between them
     drawLine(line, o(3f, 0f), o(3f, CORNER_Y), stroke.width)
