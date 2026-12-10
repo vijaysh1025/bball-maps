@@ -32,6 +32,23 @@ directive @specifiedBy(
     url: String!
   ) on SCALAR
 
+"Where the app should go for a plain-English question, and what to show there"
+type AskResult {
+  answer: String!
+  "For GAME: filters and highlights inside the game screen"
+  gameAnswer: GameAnswer
+  gameId: ID
+  lastNGames: Int
+  "Team or player chart filter: makes (true), misses (false) or all (null)"
+  made: Boolean
+  "Team or player chart: one quarter, 5 for any overtime"
+  period: Int
+  player: Player
+  screen: AskScreen!
+  team: Team
+  view: ChartViewKind
+}
+
 "One finished game. `plays` is the full play-by-play in order."
 type Game {
   awayScore: Int
@@ -103,6 +120,8 @@ type PlayerVolume {
 }
 
 type Query {
+  "Ask the app anything in plain English. Returns the screen to open (team, player or game) and what to show there. `context` describes the current screen; `gameId` is the game on screen, if any."
+  ask(context: String, gameId: ID, question: String!): AskResult!
   "Ask a plain-English question about one game. Returns filters and highlights for the game screen. `current` optionally describes what the screen shows now, for follow-up questions."
   askGame(current: String, gameId: ID!, question: String!): GameAnswer!
   "ESPN season year of the latest season with games, e.g. 2027 for 2026-27"
@@ -184,6 +203,18 @@ type ZoneSplit {
   fgPct: Float!
   makes: Int!
   zone: ShotZone!
+}
+
+enum AskScreen {
+  GAME
+  HOME
+  PLAYER
+  TEAM
+}
+
+enum ChartViewKind {
+  DOTS
+  ZONES
 }
 
 enum Conference {

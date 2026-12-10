@@ -5,9 +5,9 @@ import androidx.lifecycle.viewModelScope
 import dev.bballmaps.app.data.Api
 import dev.bballmaps.app.data.zoneLabel
 import dev.bballmaps.app.graphql.GameQuery
+import dev.bballmaps.app.graphql.fragment.GameAnswerFields
 import dev.bballmaps.app.graphql.type.HomeAway
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,7 +80,6 @@ data class GameUiState(
 class GameViewModel(private val gameId: String, private val api: Api) : ViewModel() {
     private val _state = MutableStateFlow(GameUiState())
     val state: StateFlow<GameUiState> = _state.asStateFlow()
-    private var askJob: Job? = null
 
     init { load() }
 
@@ -94,44 +93,30 @@ class GameViewModel(private val gameId: String, private val api: Api) : ViewMode
     }
 
     fun clearAnswer() {
-        askJob?.cancel()
         _state.update { it.copy(ask = AskState(), highlightIds = emptySet(), filter = PlayFilter()) }
     }
 
-    fun ask(question: String) {
-        val q = question.trim()
-        if (q.isEmpty()) return
-        askJob?.cancel()
-        askJob = viewModelScope.launch {
-            _state.update { it.copy(ask = AskState(loading = true, question = q)) }
-            try {
-                val a = api.askGame(gameId, q, describe(_state.value))
-                val filter = PlayFilter(
-                    team = a.team,
-                    playerId = a.playerId,
-                    made = a.made,
-                    periods = a.periods,
-                    pointsAttempted = a.pointsAttempted,
-                    zones = a.zones.map { it.rawValue },
-                )
-                val highlights = a.highlightPlayIds.toSet()
-                val target = a.focusPlayId
-                    ?: _state.value.plays.firstOrNull { it.id in highlights }?.id
-                _state.update {
-                    it.copy(
-                        ask = AskState(question = q, answer = a.answer.ifBlank { "Done." }),
-                        filter = filter,
-                        highlightIds = highlights,
-                        selectedId = a.focusPlayId,
-                        scrollToId = target,
-                        scrollRequest = it.scrollRequest + 1,
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(ask = AskState(question = q, error = e.message ?: "Couldn't ask right now")) }
-            }
+    /** Applies an answer from the Ask sheet: filters, highlighted plays, and the play to scroll to. */
+    fun applyAnswer(question: String, a: GameAnswerFields) {
+        val filter = PlayFilter(
+            team = a.team,
+            playerId = a.playerId,
+            made = a.made,
+            periods = a.periods,
+            pointsAttempted = a.pointsAttempted,
+            zones = a.zones.map { it.rawValue },
+        )
+        val highlights = a.highlightPlayIds.toSet()
+        val target = a.focusPlayId ?: _state.value.plays.firstOrNull { it.id in highlights }?.id ?: a.highlightPlayIds.firstOrNull()
+        _state.update {
+            it.copy(
+                ask = AskState(question = question, answer = a.answer.ifBlank { "Done." }),
+                filter = filter,
+                highlightIds = highlights,
+                selectedId = a.focusPlayId,
+                scrollToId = target,
+                scrollRequest = it.scrollRequest + 1,
+            )
         }
     }
 
@@ -150,7 +135,7 @@ class GameViewModel(private val gameId: String, private val api: Api) : ViewMode
     }
 
     /** The current screen in words, so Claude can handle follow-ups like "now only threes". */
-    private fun describe(s: GameUiState): String? {
+    fun describe(s: GameUiState = _state.value): String? {
         val f = s.filter
         if (f.isEmpty && s.highlightIds.isEmpty()) return null
         val parts = buildList {

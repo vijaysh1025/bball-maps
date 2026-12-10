@@ -6,7 +6,7 @@ import com.apollographql.apollo.cache.normalized.FetchPolicy
 import com.apollographql.apollo.cache.normalized.api.MemoryCacheFactory
 import com.apollographql.apollo.cache.normalized.fetchPolicy
 import com.apollographql.apollo.cache.normalized.normalizedCache
-import dev.bballmaps.app.graphql.AskGameQuery
+import dev.bballmaps.app.graphql.AskQuery
 import dev.bballmaps.app.graphql.GameQuery
 import dev.bballmaps.app.graphql.GamesQuery
 import dev.bballmaps.app.graphql.SearchQuery
@@ -49,10 +49,13 @@ class Api(baseUrl: String = serverBaseUrl) {
         apollo.query(GameQuery(id)).fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrError().game
             ?: throw ApiException("Game not found")
 
-    /** Not cached: the same question can follow a different screen. */
-    suspend fun askGame(gameId: String, question: String, current: String?): AskGameQuery.AskGame =
-        apollo.query(AskGameQuery(gameId, question, Optional.presentIfNotNull(current)))
-            .fetchPolicy(FetchPolicy.NetworkOnly).execute().dataOrError().askGame
+    /**
+     * Ask anything: the answer says which screen to open and what to show there.
+     * Not cached, because the same question can follow a different screen.
+     */
+    suspend fun ask(question: String, context: String?, gameId: String?): AskQuery.Ask =
+        apollo.query(AskQuery(question, Optional.presentIfNotNull(context), Optional.presentIfNotNull(gameId)))
+            .fetchPolicy(FetchPolicy.NetworkOnly).execute().dataOrError().ask
 
     private fun <D : com.apollographql.apollo.api.Operation.Data> com.apollographql.apollo.api.ApolloResponse<D>.dataOrError(): D {
         exception?.let { throw ApiException("Can't reach the server at $serverBaseUrl (${it.message})") }

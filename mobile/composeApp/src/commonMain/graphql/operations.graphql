@@ -128,18 +128,37 @@ query Game($id: ID!) {
   }
 }
 
-query AskGame($gameId: ID!, $question: String!, $current: String) {
-  askGame(gameId: $gameId, question: $question, current: $current) {
+query Ask($question: String!, $context: String, $gameId: ID) {
+  ask(question: $question, context: $context, gameId: $gameId) {
     answer
-    team
-    playerId
+    screen
+    team {
+      ...TeamFields
+    }
+    player {
+      ...PlayerFields
+    }
+    gameId
     made
-    periods
-    pointsAttempted
-    zones
-    highlightPlayIds
-    focusPlayId
+    period
+    lastNGames
+    view
+    gameAnswer {
+      ...GameAnswerFields
+    }
   }
+}
+
+fragment GameAnswerFields on GameAnswer {
+  answer
+  team
+  playerId
+  made
+  periods
+  pointsAttempted
+  zones
+  highlightPlayIds
+  focusPlayId
 }
 
 fragment GameFields on Game {

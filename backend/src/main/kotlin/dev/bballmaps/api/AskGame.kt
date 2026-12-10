@@ -6,6 +6,7 @@ import com.anthropic.core.JsonValue
 import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.models.beta.AnthropicBeta
 import com.anthropic.models.beta.messages.BetaCacheControlEphemeral
+import com.anthropic.models.beta.messages.BetaContentBlockParam
 import com.anthropic.models.beta.messages.BetaJsonOutputFormat
 import com.anthropic.models.beta.messages.BetaOutputConfig
 import com.anthropic.models.beta.messages.BetaStopReason
@@ -60,13 +61,32 @@ object AskGame {
     private val transcripts = Caffeine.newBuilder().maximumSize(50).expireAfterAccess(Duration.ofHours(2))
         .build<String, String>()
 
-    suspend fun ask(gameId: String, question: String, current: String?): GameAnswer = withContext(Dispatchers.IO) {
+    suspend fun ask(gameId: String, question: String, current: String?): GameAnswer = withContext(Dispatchers.IO) { askBlocking(gameId, question, current) }
+
+    fun askBlocking(gameId: String, question: String, current: String?): GameAnswer {
         val q = question.trim().take(500)
         require(q.isNotEmpty()) { "Ask a question about the game" }
         val game = Repo.game(gameId) ?: throw IllegalArgumentException("No game $gameId")
         val transcript = transcripts.get(gameId) { transcript(game, Repo.plays(gameId)) }
         if (transcript.isEmpty()) throw IllegalStateException("This game has no play-by-play yet: run `ingest reprocess`")
 
+        val text = structuredAnswer(
+            system = SYSTEM,
+            data = transcript,
+            prompt = buildString {
+                current?.takeIf { it.isNotBlank() }?.let { append("The screen currently shows: ${it.take(500)}\n") }
+                append("Question: $q")
+            },
+            schema = schema,
+        )
+        return parse(text)
+    }
+
+    /**
+     * One Claude call that must answer in [schema]. [data] is the large, stable part (cached so
+     * follow-up questions are cheap); [prompt] is the question.
+     */
+    fun structuredAnswer(system: String, data: String, prompt: String, schema: BetaJsonOutputFormat.Schema): String {
         val params = MessageCreateParams.builder()
             .model(MODEL)
             .maxTokens(4096L)
@@ -74,29 +94,21 @@ object AskGame {
             .fallbacksDefault()
             .outputConfig(
                 BetaOutputConfig.builder()
-                    .effort(BetaOutputConfig.Effort.LOW) // a lookup over one game: speed matters more than depth
+                    .effort(BetaOutputConfig.Effort.LOW) // lookups over known data: speed matters more than depth
                     .format(BetaJsonOutputFormat.builder().schema(schema).build())
                     .build(),
             )
-            .systemOfBetaTextBlockParams(listOf(BetaTextBlockParam.builder().text(SYSTEM).build()))
+            .systemOfBetaTextBlockParams(listOf(BetaTextBlockParam.builder().text(system).build()))
             .addUserMessageOfContentBlockParams(
                 listOf(
-                    com.anthropic.models.beta.messages.BetaContentBlockParam.ofText(
-                        BetaTextBlockParam.builder().text(transcript)
+                    BetaContentBlockParam.ofText(
+                        BetaTextBlockParam.builder().text(data)
                             .cacheControl(BetaCacheControlEphemeral.builder().build()).build(),
                     ),
-                    com.anthropic.models.beta.messages.BetaContentBlockParam.ofText(
-                        BetaTextBlockParam.builder().text(
-                            buildString {
-                                current?.takeIf { it.isNotBlank() }?.let { append("The screen currently shows: ${it.take(500)}\n") }
-                                append("Question: $q")
-                            },
-                        ).build(),
-                    ),
+                    BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(prompt).build()),
                 ),
             )
             .build()
-
         val response = try {
             client.beta().messages().create(params)
         } catch (e: AnthropicServiceException) {
@@ -106,9 +118,19 @@ object AskGame {
         if (response.stopReason().orElse(null) == BetaStopReason.REFUSAL) {
             throw IllegalStateException("Claude declined that question. Try asking it another way.")
         }
-        val text = response.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("")
-        parse(text)
+        return response.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("")
     }
+
+    /** JSON-schema building blocks shared by the ask schemas. */
+    fun nullable(type: String, extra: Map<String, Any> = emptyMap()) =
+        mapOf("anyOf" to listOf(mapOf("type" to type) + extra, mapOf("type" to "null")))
+
+    fun objectSchema(props: Map<String, Any>): BetaJsonOutputFormat.Schema = BetaJsonOutputFormat.Schema.builder()
+        .putAdditionalProperty("type", JsonValue.from("object"))
+        .putAdditionalProperty("properties", JsonValue.from(props))
+        .putAdditionalProperty("required", JsonValue.from(props.keys.toList()))
+        .putAdditionalProperty("additionalProperties", JsonValue.from(false))
+        .build()
 
     /** Reads the structured reply. Unknown ids and zones are dropped rather than failing the request. */
     fun parse(text: String): GameAnswer {
@@ -174,24 +196,18 @@ object AskGame {
     """.trimIndent()
 
     private val schema: BetaJsonOutputFormat.Schema by lazy {
-        fun nullable(type: String, extra: Map<String, Any> = emptyMap()) =
-            mapOf("anyOf" to listOf(mapOf("type" to type) + extra, mapOf("type" to "null")))
-        val props = mapOf(
-            "answer" to mapOf("type" to "string"),
-            "team" to nullable("string", mapOf("enum" to listOf("HOME", "AWAY"))),
-            "playerId" to nullable("string"),
-            "made" to nullable("boolean"),
-            "periods" to mapOf("type" to "array", "items" to mapOf("type" to "integer")),
-            "pointsAttempted" to nullable("integer", mapOf("enum" to listOf(2, 3))),
-            "zones" to mapOf("type" to "array", "items" to mapOf("type" to "string", "enum" to ShotZone.entries.map { it.name })),
-            "highlightPlayIds" to mapOf("type" to "array", "items" to mapOf("type" to "string")),
-            "focusPlayId" to nullable("string"),
+        objectSchema(
+            mapOf(
+                "answer" to mapOf("type" to "string"),
+                "team" to nullable("string", mapOf("enum" to listOf("HOME", "AWAY"))),
+                "playerId" to nullable("string"),
+                "made" to nullable("boolean"),
+                "periods" to mapOf("type" to "array", "items" to mapOf("type" to "integer")),
+                "pointsAttempted" to nullable("integer", mapOf("enum" to listOf(2, 3))),
+                "zones" to mapOf("type" to "array", "items" to mapOf("type" to "string", "enum" to ShotZone.entries.map { it.name })),
+                "highlightPlayIds" to mapOf("type" to "array", "items" to mapOf("type" to "string")),
+                "focusPlayId" to nullable("string"),
+            ),
         )
-        BetaJsonOutputFormat.Schema.builder()
-            .putAdditionalProperty("type", JsonValue.from("object"))
-            .putAdditionalProperty("properties", JsonValue.from(props))
-            .putAdditionalProperty("required", JsonValue.from(props.keys.toList()))
-            .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-            .build()
     }
 }

@@ -38,4 +38,11 @@ class RootQuery : Query {
     )
     suspend fun askGame(gameId: ID, question: String, current: String? = null): GameAnswer =
         AskGame.ask(gameId.value, question, current)
+
+    @GraphQLDescription(
+        "Ask the app anything in plain English. Returns the screen to open (team, player or game) and what to " +
+            "show there. `context` describes the current screen; `gameId` is the game on screen, if any.",
+    )
+    suspend fun ask(question: String, context: String? = null, gameId: ID? = null): AskResult =
+        Ask.ask(question, context, gameId?.value)
 }

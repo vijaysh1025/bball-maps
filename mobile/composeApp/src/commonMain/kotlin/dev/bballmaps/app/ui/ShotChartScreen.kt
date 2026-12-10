@@ -55,8 +55,20 @@ import dev.bballmaps.app.data.zoneLabel
 import dev.bballmaps.app.graphql.ShotChartQuery
 
 @Composable
-fun ShotChartScreen(api: Api, target: ChartTarget, season: Int, onBack: () -> Unit, onOpenGame: (String) -> Unit = {}) {
-    val vm = viewModel(key = "${target.kind}-${target.id}-$season") { ShotChartViewModel(target, season, api) }
+fun ShotChartScreen(
+    api: Api,
+    target: ChartTarget,
+    season: Int,
+    onBack: () -> Unit,
+    onOpenGame: (String) -> Unit = {},
+    initialFilter: ChartFilter = ChartFilter(),
+    initialView: ChartView = ChartView.DOTS,
+    /** Changes when Ask opens this chart, so its filters start fresh instead of reusing the old screen's. */
+    askId: Int = 0,
+) {
+    val vm = viewModel(key = "${target.kind}-${target.id}-$season-$askId") {
+        ShotChartViewModel(target, season, api, initialFilter, initialView)
+    }
     val state by vm.state.collectAsState()
     val chart = state.chart
 

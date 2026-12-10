@@ -62,10 +62,12 @@ was added have none yet: fill them from the archive once with
 ./build/install/backend/bin/backend ingest reprocess
 ```
 
-The game screen's Ask bar sends a plain-English question to Claude (`askGame` query), which
-answers with filters and highlighted plays for the screen. It needs Anthropic credentials in
+Every screen has an Ask button. It opens a sheet where you ask in plain English; the `ask` query
+has Claude pick the screen that answers it (a team or player chart with filters, or a game) using
+a directory of this season's teams, players and games. For a question about what happened in a
+game, a second call reads that game's play-by-play and returns filters and highlighted plays. It needs Anthropic credentials in
 the backend's environment: `ant auth login` (Claude Console sign-in), or set `ANTHROPIC_API_KEY`.
-Without them everything else works and the Ask bar shows an error.
+Without them everything else works and the Ask sheet shows an error.
 
 After changing the API, refresh the schema the app compiles against:
 

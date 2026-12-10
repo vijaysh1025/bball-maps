@@ -26,18 +26,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,15 +43,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +56,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bballmaps.app.data.Api
 import dev.bballmaps.app.data.zoneLabel
 import dev.bballmaps.app.graphql.GameQuery
+import dev.bballmaps.app.graphql.fragment.GameAnswerFields
 import dev.bballmaps.app.graphql.type.HomeAway
 
 private val AwayColor = Cold
@@ -77,10 +70,20 @@ private sealed interface ListRow {
 
 private fun periodLabel(p: Int) = if (p > 4) "OT${p - 4}" else "Q$p"
 
+/** An answer from the Ask sheet to show on this screen. [id] changes for every new answer. */
+data class PendingGameAnswer(val id: Int, val question: String, val answer: GameAnswerFields)
+
 @Composable
-fun GameScreen(api: Api, gameId: String, onBack: () -> Unit) {
+fun GameScreen(
+    api: Api,
+    gameId: String,
+    pending: PendingGameAnswer?,
+    onBack: () -> Unit,
+    onContext: (String) -> Unit,
+) {
     val vm = viewModel(key = "game-$gameId") { GameViewModel(gameId, api) }
     val state by vm.state.collectAsState()
+    LaunchedEffect(pending?.id) { pending?.let { vm.applyAnswer(it.question, it.answer) } }
     val game = state.game
     val homeId = game?.gameFields?.homeTeam?.teamFields?.id
     val awayAbbr = game?.gameFields?.awayTeam?.teamFields?.abbreviation ?: "AWAY"
@@ -118,8 +121,18 @@ fun GameScreen(api: Api, gameId: String, onBack: () -> Unit) {
     val revealed = if (cursor < 0) 0 else shotsThrough.getOrElse(cursor) { shots.size }
     val cursorPlay = plays.getOrNull(cursor)
 
-    LaunchedEffect(state.scrollRequest) {
+    // tell the Ask sheet what is on screen, so "this game" and follow-ups work
+    LaunchedEffect(state.game != null, state.filter, state.highlightIds) {
+        val g = state.game?.gameFields ?: return@LaunchedEffect
+        onContext(
+            "Game $gameId, ${g.date}: $awayAbbr ${g.awayScore ?: ""} @ $homeAbbr ${g.homeScore ?: ""}" +
+                (vm.describe()?.let { ". Screen: $it" } ?: ""),
+        )
+    }
+
+    LaunchedEffect(state.scrollRequest, rows.isNotEmpty()) {
         val id = state.scrollToId ?: return@LaunchedEffect
+        if (rows.isEmpty()) return@LaunchedEffect
         val idx = rows.indexOfFirst { it.key == id }
         if (idx >= 0) {
             // land the play in the lower part of the list so it is the newest shot on the court
@@ -146,7 +159,7 @@ fun GameScreen(api: Api, gameId: String, onBack: () -> Unit) {
                 selectedId = state.selectedId,
                 onTap = { vm.select(it, scroll = true) },
             )
-            if (state.loading || state.ask.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
 
         when {
@@ -155,7 +168,7 @@ fun GameScreen(api: Api, gameId: String, onBack: () -> Unit) {
                 Button(onClick = vm::retry) { Text("Retry") }
             }
             game != null -> {
-                AskBar(state.ask, vm::ask, vm::clearAnswer)
+                AnswerCard(state.ask, vm::clearAnswer)
                 Filters(state, awayAbbr, homeAbbr, vm::setFilter)
                 if (game.plays.isEmpty()) {
                     Text(
@@ -211,69 +224,24 @@ private fun TeamScore(abbr: String, score: Int, color: Color) {
     Text("$abbr $score", fontSize = 24.sp, fontWeight = FontWeight.Bold)
 }
 
-private val suggestions = listOf(
-    "How did the winners close it out?",
-    "Show the biggest run",
-    "Every made three",
-    "Misses in the fourth quarter",
-)
-
+/** The last Ask answer applied to this game, with a way to clear its filters and highlights. */
 @Composable
-private fun AskBar(ask: AskState, onAsk: (String) -> Unit, onClear: () -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    val focus = LocalFocusManager.current
-    fun send(q: String = text) {
-        if (q.isBlank() || ask.loading) return
-        focus.clearFocus()
-        onAsk(q)
-        text = ""
-    }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Ask the chart, e.g. \"Curry's threes in the 4th\"") },
-            singleLine = true,
-            shape = RoundedCornerShape(28.dp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { send() }),
-            trailingIcon = {
-                if (ask.loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else TextButton(onClick = { send() }, enabled = text.isNotBlank()) { Text("Ask") }
-            },
-        )
-        AnimatedVisibility(ask.answer == null && ask.error == null && !ask.loading) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                suggestions.forEach { s -> SuggestionChip(onClick = { send(s) }, label = { Text(s) }) }
+private fun AnswerCard(ask: AskState, onClear: () -> Unit) {
+    AnimatedVisibility(ask.answer != null) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer).padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("“${ask.question}”", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ask.answer ?: "", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
-        }
-        AnimatedVisibility(ask.answer != null || ask.error != null || ask.loading) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.secondaryContainer).padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("“${ask.question}”", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        when {
-                            ask.loading -> "Reading the play-by-play…"
-                            ask.error != null -> ask.error
-                            else -> ask.answer ?: ""
-                        },
-                        fontSize = 14.sp,
-                        color = if (ask.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
-                TextButton(onClick = onClear) { Text("Clear") }
-            }
+            TextButton(onClick = onClear) { Text("Clear") }
         }
     }
+    Spacer(Modifier.height(4.dp))
 }
 
 @Composable
