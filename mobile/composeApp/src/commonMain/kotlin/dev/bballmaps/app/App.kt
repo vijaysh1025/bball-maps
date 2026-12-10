@@ -17,6 +17,7 @@ import dev.bballmaps.app.data.Api
 import dev.bballmaps.app.data.ChartTarget
 import dev.bballmaps.app.graphql.TeamsQuery
 import dev.bballmaps.app.ui.AppTheme
+import dev.bballmaps.app.ui.GameScreen
 import dev.bballmaps.app.ui.HomeScreen
 import dev.bballmaps.app.ui.ShotChartScreen
 import dev.bballmaps.app.ui.SplashScreen
@@ -25,6 +26,7 @@ private sealed interface Screen {
     data object Splash : Screen
     data object Home : Screen
     data class Chart(val target: ChartTarget) : Screen
+    data class Game(val gameId: String) : Screen
 }
 
 /** Android back button / gesture. No-op on iOS, where the screens show their own Back button. */
@@ -68,7 +70,9 @@ fun App() {
                     target = screen.target,
                     season = teams?.currentSeason ?: 2027,
                     onBack = ::pop,
+                    onOpenGame = { push(Screen.Game(it)) },
                 )
+                is Screen.Game -> GameScreen(api = api, gameId = screen.gameId, onBack = ::pop)
             }
         }
     }

@@ -89,3 +89,68 @@ fragment PlayerFields on Player {
     color
   }
 }
+
+query Games($season: Int, $teamId: ID, $playerId: ID) {
+  games(season: $season, teamId: $teamId, playerId: $playerId, first: 15) {
+    ...GameFields
+  }
+}
+
+query Game($id: ID!) {
+  game(id: $id) {
+    ...GameFields
+    plays {
+      id
+      sequence
+      period
+      clock
+      teamId
+      athleteId
+      athleteName
+      type
+      text
+      scoringPlay
+      scoreValue
+      shootingPlay
+      pointsAttempted
+      homeScore
+      awayScore
+      shot {
+        id
+        x
+        y
+        made
+        zone
+        distanceFt
+        pointsAttempted
+      }
+    }
+  }
+}
+
+query AskGame($gameId: ID!, $question: String!, $current: String) {
+  askGame(gameId: $gameId, question: $question, current: $current) {
+    answer
+    team
+    playerId
+    made
+    periods
+    pointsAttempted
+    zones
+    highlightPlayIds
+    focusPlayId
+  }
+}
+
+fragment GameFields on Game {
+  id
+  date
+  homeScore
+  awayScore
+  homeTeam {
+    ...TeamFields
+  }
+  awayTeam {
+    ...TeamFields
+  }
+}

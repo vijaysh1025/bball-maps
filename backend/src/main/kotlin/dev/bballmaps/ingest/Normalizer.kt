@@ -45,7 +45,18 @@ data class ShotRow(
     val pointsAttempted: Int, val points: Int, val shotType: String, val zone: String,
 )
 
-data class GameDetail(val game: GameRow, val players: List<PlayerRow>, val shots: List<ShotRow>)
+data class PlayRow(
+    val id: String, val gameId: String, val seq: Int, val period: Int, val clock: String, val teamId: String?,
+    val athleteId: String?, val type: String, val text: String, val scoringPlay: Boolean, val scoreValue: Int,
+    val shootingPlay: Boolean, val pointsAttempted: Int, val homeScore: Int, val awayScore: Int,
+)
+
+data class GameDetail(
+    val game: GameRow,
+    val players: List<PlayerRow>,
+    val shots: List<ShotRow>,
+    val plays: List<PlayRow> = emptyList(),
+)
 
 object Normalizer {
     private val distanceRe = Regex("""(\d+)-foot""")
@@ -148,8 +159,34 @@ object Normalizer {
             }
         }.distinctBy { it.id }
 
-        val shots = summary.arr("plays").mapNotNull { p -> shot(p, game) }
-        return GameDetail(game, players, shots)
+        val rawPlays = summary.arr("plays")
+        val shots = rawPlays.mapNotNull { p -> shot(p, game) }
+        var last = 0
+        val plays = rawPlays.mapNotNull { p -> play(p, game.id, last + 1)?.also { last = it.seq } }
+        return GameDetail(game, players, shots, plays)
+    }
+
+    /** One play-by-play row. `nextSeq` stands in when ESPN leaves out sequenceNumber. */
+    fun play(p: JsonElement, gameId: String, nextSeq: Int): PlayRow? {
+        val id = p.str("id") ?: return null
+        return PlayRow(
+            id = id,
+            gameId = gameId,
+            seq = p.int("sequenceNumber") ?: nextSeq,
+            period = p.obj("period").int("number") ?: 0,
+            clock = p.obj("clock").str("displayValue") ?: "",
+            teamId = p.obj("team").str("id"),
+            athleteId = p.arr("participants").firstOrNull().obj("athlete").str("id"),
+            // ESPN puts a line break in some types, e.g. "Bad Pass\nTurnover"
+            type = (p.obj("type").str("text") ?: "Play").replace('\n', ' '),
+            text = p.str("text") ?: "",
+            scoringPlay = p.bool("scoringPlay") == true,
+            scoreValue = p.int("scoreValue") ?: 0,
+            shootingPlay = p.bool("shootingPlay") == true,
+            pointsAttempted = p.int("pointsAttempted") ?: 0,
+            homeScore = p.int("homeScore") ?: 0,
+            awayScore = p.int("awayScore") ?: 0,
+        )
     }
 
     fun shot(p: JsonElement, game: GameRow): ShotRow? {

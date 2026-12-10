@@ -1,0 +1,128 @@
+package dev.bballmaps.app.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.hypot
+import kotlin.math.min
+
+/** One field-goal attempt on the game court, in court feet. */
+data class CourtShot(
+    val playId: String,
+    val x: Float,
+    val y: Float,
+    val made: Boolean,
+    val color: Color,
+)
+
+/**
+ * The single-game court. [shots] are in game order; the first [revealed] of them are on the
+ * floor. When [revealed] grows (the list scrolled down) the new shots drop in one after another
+ * with a bounce, and the newest one sends out a ripple. When it shrinks they fade away.
+ */
+@Composable
+fun GameCourt(
+    shots: List<CourtShot>,
+    revealed: Int,
+    highlightIds: Set<String>,
+    selectedId: String?,
+    onTap: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val lineColor = colors.onSurfaceVariant.copy(alpha = 0.55f)
+    val ringColor = colors.onSurface
+
+    // 0 = not on the floor, 1 = landed. Snapshot map so the Canvas redraws as entries appear.
+    val progress = remember { mutableStateMapOf<String, Animatable<Float, AnimationVector1D>>() }
+    val ripple = remember { Animatable(1f) }
+    val shown = shots.take(revealed.coerceIn(0, shots.size))
+    val shownIds = shown.map { it.playId }
+    val latest = shown.lastOrNull()?.playId
+
+    LaunchedEffect(shownIds) {
+        val visible = shownIds.toSet()
+        // leaving shots: quick fade
+        for ((id, anim) in progress) if (id !in visible && anim.targetValue != 0f) {
+            launch { anim.animateTo(0f, tween(180)) }
+        }
+        // arriving shots: stagger, but keep a big jump (fast fling, new filter) under ~0.7 s
+        val arriving = shownIds.filter { (progress[it]?.targetValue ?: 0f) != 1f }
+        val step = if (arriving.isEmpty()) 0L else min(45L, 700L / arriving.size)
+        arriving.forEachIndexed { i, id ->
+            val anim = progress.getOrPut(id) { Animatable(0f) }
+            launch {
+                delay(step * i)
+                anim.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
+            }
+        }
+    }
+    LaunchedEffect(latest) {
+        if (latest == null) return@LaunchedEffect
+        ripple.snapTo(0f)
+        ripple.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+    }
+
+    val currentShots = rememberUpdatedState(shown)
+    Canvas(
+        modifier.fillMaxWidth().aspectRatio(COURT_W / COURT_H)
+            .pointerInput(Unit) {
+                detectTapGestures { pos ->
+                    val k = size.width / COURT_W
+                    val fx = pos.x / k
+                    val fy = pos.y / k
+                    val nearest = currentShots.value.minByOrNull { hypot(it.x - fx, it.y - fy) }
+                    onTap(nearest?.takeIf { hypot(it.x - fx, it.y - fy) < 2.5f }?.playId)
+                }
+            },
+    ) {
+        val k = size.width / COURT_W
+        drawRect(colors.surfaceVariant)
+        drawCourtLines(k, lineColor)
+
+        val dimOthers = highlightIds.isNotEmpty()
+        // draw every shot that is on the floor or still fading out; misses first so makes sit on top
+        for (s in shots.sortedBy { it.made }) {
+            val p = progress[s.playId]?.value ?: continue
+            if (p <= 0.001f) continue
+            val c = Offset((s.x + jitter(s.playId, 1)) * k, (s.y + jitter(s.playId, 2)) * k)
+            if (c.y > size.height) continue
+            val focus = !dimOthers || s.playId in highlightIds
+            val alpha = p.coerceIn(0f, 1f) * if (focus) 1f else 0.22f
+            // drops from above: big and faint, then lands at full size (spring overshoots a little)
+            val scale = 1f + (1f - p) * 1.6f
+            if (s.made) drawCircle(s.color.copy(alpha = 0.9f * alpha), radius = k * 0.36f * scale, center = c)
+            else drawCircle(s.color.copy(alpha = 0.85f * alpha), radius = k * 0.3f * scale, center = c, style = Stroke(k * 0.12f))
+            if (dimOthers && s.playId in highlightIds) {
+                drawCircle(ringColor.copy(alpha = alpha), radius = k * 0.75f, center = c, style = Stroke(k * 0.12f))
+            }
+            if (s.playId == latest && ripple.value < 1f) {
+                val r = ripple.value
+                drawCircle(s.color.copy(alpha = (1f - r) * 0.8f), radius = k * (0.4f + r * 2.6f), center = c, style = Stroke(k * 0.14f))
+            }
+            if (s.playId == selectedId) {
+                drawCircle(ringColor, radius = k * 1f, center = c, style = Stroke(k * 0.2f))
+            }
+        }
+    }
+}

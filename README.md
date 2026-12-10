@@ -53,6 +53,20 @@ cd backend && ./build/install/backend/bin/backend serve
 `serve` also ingests yesterday's and today's games every 30 minutes
 (`INGEST_SCHEDULE=false` turns it off).
 
+### Single-game breakdown and "Ask the chart"
+
+Every play of a game (not only shots) is stored in `plays`. Games ingested before this
+was added have none yet: fill them from the archive once with
+
+```bash
+./build/install/backend/bin/backend ingest reprocess
+```
+
+The game screen's Ask bar sends a plain-English question to Claude (`askGame` query), which
+answers with filters and highlighted plays for the screen. It needs Anthropic credentials in
+the backend's environment: `ant auth login` (Claude Console sign-in), or set `ANTHROPIC_API_KEY`.
+Without them everything else works and the Ask bar shows an error.
+
 After changing the API, refresh the schema the app compiles against:
 
 ```bash

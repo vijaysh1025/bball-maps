@@ -55,7 +55,7 @@ import dev.bballmaps.app.data.zoneLabel
 import dev.bballmaps.app.graphql.ShotChartQuery
 
 @Composable
-fun ShotChartScreen(api: Api, target: ChartTarget, season: Int, onBack: () -> Unit) {
+fun ShotChartScreen(api: Api, target: ChartTarget, season: Int, onBack: () -> Unit, onOpenGame: (String) -> Unit = {}) {
     val vm = viewModel(key = "${target.kind}-${target.id}-$season") { ShotChartViewModel(target, season, api) }
     val state by vm.state.collectAsState()
     val chart = state.chart
@@ -91,6 +91,7 @@ fun ShotChartScreen(api: Api, target: ChartTarget, season: Int, onBack: () -> Un
                     ShotDetail(state.selected, state.view)
                     Totals(chart)
                     ZoneTable(chart)
+                    RecentGames(api, target, season, onOpenGame)
                 }
             }
             Spacer(Modifier.height(24.dp))

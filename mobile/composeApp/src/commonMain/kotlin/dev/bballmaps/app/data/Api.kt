@@ -6,6 +6,9 @@ import com.apollographql.apollo.cache.normalized.FetchPolicy
 import com.apollographql.apollo.cache.normalized.api.MemoryCacheFactory
 import com.apollographql.apollo.cache.normalized.fetchPolicy
 import com.apollographql.apollo.cache.normalized.normalizedCache
+import dev.bballmaps.app.graphql.AskGameQuery
+import dev.bballmaps.app.graphql.GameQuery
+import dev.bballmaps.app.graphql.GamesQuery
 import dev.bballmaps.app.graphql.SearchQuery
 import dev.bballmaps.app.graphql.ShotChartQuery
 import dev.bballmaps.app.graphql.TeamsQuery
@@ -37,9 +40,24 @@ class Api(baseUrl: String = serverBaseUrl) {
     suspend fun shotChart(filter: ShotFilterInput): ShotChartQuery.ShotChart =
         apollo.query(ShotChartQuery(filter)).fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrThrow().shotChart
 
+    /** Recent games for a team or a player, newest first. */
+    suspend fun games(season: Int, teamId: String?, playerId: String?): List<GamesQuery.Game> =
+        apollo.query(GamesQuery(Optional.present(season), Optional.presentIfNotNull(teamId), Optional.presentIfNotNull(playerId)))
+            .fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrThrow().games
+
+    suspend fun game(id: String): GameQuery.Game =
+        apollo.query(GameQuery(id)).fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrThrow().game
+            ?: throw ApiException("Game not found")
+
+    /** Not cached: the same question can follow a different screen. */
+    suspend fun askGame(gameId: String, question: String, current: String?): AskGameQuery.AskGame =
+        apollo.query(AskGameQuery(gameId, question, Optional.presentIfNotNull(current)))
+            .fetchPolicy(FetchPolicy.NetworkOnly).execute().dataOrThrow().askGame
+
     private fun <D : com.apollographql.apollo.api.Operation.Data> com.apollographql.apollo.api.ApolloResponse<D>.dataOrThrow(): D {
         exception?.let { throw ApiException("Can't reach the server at $serverBaseUrl (${it.message})") }
-        errors?.firstOrNull()?.let { throw ApiException(it.message) }
+        // graphql-kotlin prefixes resolver errors with "Exception while fetching data (/field) : "
+        errors?.firstOrNull()?.let { throw ApiException(it.message.substringAfter(") : ")) }
         return data ?: throw ApiException("Empty response")
     }
 }

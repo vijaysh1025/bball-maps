@@ -24,8 +24,8 @@ import dev.bballmaps.app.graphql.ShotChartQuery
 import kotlin.math.hypot
 
 /** Feet. Baseline at the top, so the view looks like a broadcast camera behind the basket. */
-private const val COURT_W = 50f
-private const val COURT_H = 47f
+internal const val COURT_W = 50f
+internal const val COURT_H = 47f
 private const val HOOP_X = 25f
 private const val HOOP_Y = 5.25f
 private const val THREE_R = 23.75f
@@ -113,7 +113,7 @@ fun Court(
  * ESPN locations are whole feet, so raw dots stack on a 1-ft grid. Spread each one by up
  * to ±0.45 ft, using a hash of the shot id so the same shot always lands in the same place.
  */
-private fun jitter(id: String, salt: Int): Float {
+internal fun jitter(id: String, salt: Int): Float {
     var h = salt * 31 + 7
     for (ch in id) h = h * 31 + ch.code
     h = h xor (h ushr 16)
@@ -123,7 +123,7 @@ private fun jitter(id: String, salt: Int): Float {
 private fun shotPoint(s: ShotChartQuery.Shot, k: Float) =
     Offset((s.x.toFloat() + jitter(s.id, 1)) * k, (s.y.toFloat() + jitter(s.id, 2)) * k)
 
-private fun DrawScope.drawCourtLines(k: Float, line: Color) {
+internal fun DrawScope.drawCourtLines(k: Float, line: Color) {
     val stroke = Stroke(width = k * 0.16f)
     fun o(x: Float, y: Float) = Offset(x * k, y * k)
     fun sz(w: Float, h: Float) = Size(w * k, h * k)
