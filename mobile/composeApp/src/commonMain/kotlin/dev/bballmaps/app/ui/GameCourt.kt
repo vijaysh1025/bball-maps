@@ -61,18 +61,21 @@ fun GameCourt(
     val latest = shown.lastOrNull()?.playId
 
     LaunchedEffect(shownIds) {
+        // This effect restarts on every scroll step and cancels the animations it started, which can
+        // leave a shot part-way. So decide from where each shot *is*, not where it was heading.
         val visible = shownIds.toSet()
-        // leaving shots: quick fade
-        for ((id, anim) in progress) if (id !in visible && anim.targetValue != 0f) {
+        for ((id, anim) in progress.toList()) if (id !in visible && anim.value != 0f) {
             launch { anim.animateTo(0f, tween(180)) }
         }
-        // arriving shots: stagger, but keep a big jump (fast fling, new filter) under ~0.7 s
-        val arriving = shownIds.filter { (progress[it]?.targetValue ?: 0f) != 1f }
+        val arriving = shownIds.filter { id -> progress[id]?.let { it.value == 0f } ?: true }
         val step = if (arriving.isEmpty()) 0L else min(45L, 700L / arriving.size)
-        arriving.forEachIndexed { i, id ->
+        for (id in shownIds) {
             val anim = progress.getOrPut(id) { Animatable(0f) }
+            if (anim.value == 1f && !anim.isRunning) continue
+            // new shots drop in one after another; a big jump (fling, new filter) stays under ~0.7 s
+            val wait = arriving.indexOf(id).takeIf { it >= 0 }?.let { it * step } ?: 0L
             launch {
-                delay(step * i)
+                delay(wait)
                 anim.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
             }
         }
