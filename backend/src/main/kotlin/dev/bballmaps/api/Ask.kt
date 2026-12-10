@@ -158,8 +158,9 @@ object Ask {
         analyzeGame true; just opening a game ("show me the Celtics' last game") is analyzeGame false.
         Questions about tendencies, hot zones or a season go to TEAM or PLAYER, usually view ZONES for
         "where" and "efficiency" questions. answer: one or two plain sentences saying what you are showing.
-        Do not state statistics: the screen will show them. If nothing fits, use HOME and say what you
-        could not find.
+        Do not state statistics: the screen will show them. If nothing fits, use HOME: the app then stays
+        where the user is and shows only your answer, so say what you could not find or what they can ask,
+        without claiming to open anything.
     """.trimIndent()
 
     private val schema by lazy {
