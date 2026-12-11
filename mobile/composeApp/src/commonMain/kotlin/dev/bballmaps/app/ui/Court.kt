@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -140,7 +141,7 @@ fun Court(
             },
     ) {
         val k = size.width / VIEW_W
-        drawRect(colors.surfaceVariant)
+        drawCourtBackdrop(colors.surfaceVariant)
         // the court sits inside a small margin, so the boundary lines and corners aren't clipped
         translate(COURT_PAD * k, COURT_PAD * k) {
         drawCourtLines(k, lineColor, lines.value)
@@ -156,7 +157,10 @@ fun Court(
             val t = ((p - d * 0.6f) / 0.4f).coerceIn(0f, 1f)
             if (t <= 0f) continue
             val r = 0.4f + 0.6f * t
-            if (s.made) drawCircle(Make.copy(alpha = 0.85f * dotAlpha * t), radius = k * 0.34f * r, center = c)
+            if (s.made) {
+                drawGlow(Make, c, radius = k * 0.34f * r * 2.6f, alpha = dotAlpha * t)
+                drawCircle(Make.copy(alpha = 0.85f * dotAlpha * t), radius = k * 0.34f * r, center = c)
+            }
             else drawCircle(missColor.copy(alpha = 0.7f * dotAlpha * t), radius = k * 0.3f * r, center = c, style = Stroke(k * 0.1f))
         }
         if (view == ChartView.DOTS && p > 0.99f) shown.firstOrNull { it.id == selectedId }?.let { s ->
@@ -224,6 +228,32 @@ private fun courtStrokes(k: Float): List<Pair<Path, Boolean>> {
     return out
 }
 
+/**
+ * No box behind the court: a soft pool of [base] that is strongest in the middle and fades
+ * out before the edges, so the chart floats on the page.
+ */
+internal fun DrawScope.drawCourtBackdrop(base: Color) {
+    drawRect(
+        Brush.radialGradient(
+            0f to base.copy(alpha = 0.7f),
+            0.45f to base.copy(alpha = 0.45f),
+            0.75f to base.copy(alpha = 0.06f),
+            1f to Color.Transparent,
+            center = Offset(size.width / 2, size.height / 2),
+            radius = size.width * 0.62f,
+        ),
+    )
+}
+
+/** A soft halo of [color] behind a shot, fading to nothing at [radius]. */
+internal fun DrawScope.drawGlow(color: Color, center: Offset, radius: Float, alpha: Float) {
+    if (alpha <= 0f || radius <= 0f) return
+    drawCircle(
+        Brush.radialGradient(listOf(color.copy(alpha = 0.42f * alpha), color.copy(alpha = 0.12f * alpha), Color.Transparent), center = center, radius = radius),
+        radius = radius, center = center,
+    )
+}
+
 /** Draws the court lines, [progress] of the way through tracing them (1 = the full court). */
 internal fun DrawScope.drawCourtLines(k: Float, line: Color, progress: Float = 1f) {
     if (progress <= 0f) return
@@ -237,13 +267,13 @@ internal fun DrawScope.drawCourtLines(k: Float, line: Color, progress: Float = 1
         if (local <= 0f) return@forEachIndexed
         val style = if (rim) Stroke(k * 0.45f, cap = StrokeCap.Round) else stroke
         val color = if (rim) Rim else line
-        if (local >= 1f) {
-            drawPath(path, color, style = style)
-        } else {
+        val drawn = if (local >= 1f) path else Path().also { seg ->
             measure.setPath(path, false)
-            val seg = Path()
             measure.getSegment(0f, measure.length * local, seg, true)
-            drawPath(seg, color, style = style)
         }
+        // glow: two wide, faint passes under the line
+        drawPath(drawn, color.copy(alpha = color.alpha * 0.10f), style = Stroke(style.width * 5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(drawn, color.copy(alpha = color.alpha * 0.22f), style = Stroke(style.width * 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(drawn, color, style = style)
     }
 }

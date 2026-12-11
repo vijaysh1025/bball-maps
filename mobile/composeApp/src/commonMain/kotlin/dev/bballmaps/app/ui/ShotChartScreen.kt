@@ -79,7 +79,7 @@ fun ShotChartScreen(
         ViewToggle(state.view, vm::setView)
         Spacer(Modifier.height(8.dp))
 
-        Box(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp))) {
+        Box(Modifier.padding(horizontal = 16.dp)) {
             Court(
                 shots = chart?.shots.orEmpty(),
                 zones = chart?.zones.orEmpty(),

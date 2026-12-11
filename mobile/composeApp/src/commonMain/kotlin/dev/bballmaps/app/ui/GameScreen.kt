@@ -147,7 +147,7 @@ fun GameScreen(
         Scoreboard(awayAbbr, homeAbbr, game, cursorPlay)
         Spacer(Modifier.height(8.dp))
 
-        Box(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp))) {
+        Box(Modifier.padding(horizontal = 16.dp)) {
             GameCourt(
                 shots = shots,
                 revealed = revealed,

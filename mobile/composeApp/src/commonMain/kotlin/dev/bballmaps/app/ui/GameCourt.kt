@@ -117,7 +117,7 @@ fun GameCourt(
             },
     ) {
         val k = size.width / VIEW_W
-        drawRect(colors.surfaceVariant)
+        drawCourtBackdrop(colors.surfaceVariant)
         // the court sits inside a small margin, so the boundary lines and corners aren't clipped
         translate(COURT_PAD * k, COURT_PAD * k) {
         drawCourtLines(k, lineColor, lines.value)
@@ -136,7 +136,10 @@ fun GameCourt(
             val alpha = p.coerceIn(0f, 1f) * shotsAlpha * if (focus) 1f else 0.22f
             // drops from above: big and faint, then lands at full size (spring overshoots a little)
             val scale = 1f + (1f - p) * 1.6f
-            if (s.made) drawCircle(s.color.copy(alpha = 0.9f * alpha), radius = k * 0.58f * scale, center = c)
+            if (s.made) {
+                drawGlow(s.color, c, radius = k * 0.58f * scale * 2.4f, alpha = alpha)
+                drawCircle(s.color.copy(alpha = 0.9f * alpha), radius = k * 0.58f * scale, center = c)
+            }
             else drawCircle(s.color.copy(alpha = 0.85f * alpha), radius = k * 0.48f * scale, center = c, style = Stroke(k * 0.2f))
             if (dimOthers && s.playId in highlightIds) {
                 drawCircle(ringColor.copy(alpha = alpha), radius = k * 1.05f, center = c, style = Stroke(k * 0.18f))
