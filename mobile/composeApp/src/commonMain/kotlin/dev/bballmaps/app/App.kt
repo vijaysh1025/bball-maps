@@ -98,10 +98,7 @@ fun App() {
         if (leaving) return
         leaving = true
         scope.launch {
-            try { chartExit.run() } finally {
-                change()
-                leaving = false
-            }
+            try { chartExit.run(change) } finally { leaving = false }
         }
     }
     fun push(s: Screen) = leaveThen { stack = stack + s }

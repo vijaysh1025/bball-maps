@@ -62,7 +62,12 @@ fun GameCourt(
     val lines = remember { Animatable(0f) }
     val presence = remember { Animatable(1f) }
     LaunchedEffect(Unit) { lines.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) }
-    OnChartExit {
+    OnChartExit(restore = {
+        coroutineScope {
+            launch { lines.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) }
+            launch { presence.animateTo(1f, tween(300)) }
+        }
+    }) {
         coroutineScope {
             launch { presence.animateTo(0f, tween(260)) }
             launch { delay(100); lines.animateTo(0f, tween(380, easing = FastOutSlowInEasing)) }

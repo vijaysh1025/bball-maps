@@ -110,7 +110,16 @@ fun Court(
             }
         }
     }
-    OnChartExit {
+    OnChartExit(restore = {
+        // the screen stayed (an Ask answer that only changed filters): draw everything back
+        coroutineScope {
+            launch { lines.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) }
+            launch {
+                delay(250)
+                if (latestShots.isNotEmpty()) reveal.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+            }
+        }
+    }) {
         coroutineScope {
             launch { reveal.animateTo(0f, tween(300, easing = LinearEasing)) }
             launch { delay(120); lines.animateTo(0f, tween(380, easing = FastOutSlowInEasing)) }

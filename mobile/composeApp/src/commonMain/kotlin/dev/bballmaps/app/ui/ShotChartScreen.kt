@@ -101,7 +101,7 @@ fun ShotChartScreen(
                 }
                 chart != null -> {
                     ShotDetail(state.selected, state.view)
-                    Totals(chart)
+                    Totals(chart, state.filter.made)
                     ZoneTable(chart)
                     RecentGames(api, target, season, onOpenGame)
                 }
@@ -178,9 +178,19 @@ private fun ShotDetail(shot: ShotChartQuery.Shot?, view: ChartView) {
 }
 
 @Composable
-private fun Totals(chart: ShotChartQuery.ShotChart) {
+private fun Totals(chart: ShotChartQuery.ShotChart, made: Boolean?) {
     val t = chart.totals
     Spacer(Modifier.height(14.dp))
+    if (made != null) {
+        // Only makes or only misses: percentages would read 100% / 0%, so show counts instead.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Stat("${t.attempts}", if (made) "Makes" else "Misses")
+            Stat("${t.threeAttempts}", if (made) "3PM" else "3P missed")
+            if (made) Stat("${t.points}", "Points")
+            Stat("${chart.games}", "Games")
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Stat(if (t.attempts == 0) "–" else pct(t.fgPct), "FG%")
         Stat(if (t.threeAttempts == 0) "–" else pct(t.fg3Pct), "3P%")
