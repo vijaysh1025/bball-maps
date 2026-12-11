@@ -175,18 +175,18 @@ private fun shotPoint(s: ShotChartQuery.Shot, k: Float) =
 private fun courtStrokes(k: Float): List<Pair<Path, Boolean>> {
     fun o(x: Float, y: Float) = Offset(x * k, y * k)
     fun oval(cx: Float, cy: Float, r: Float) = Rect(o(cx - r, cy - r), Size(2 * r * k, 2 * r * k))
-    fun line(vararg pts: Offset) = Path().apply { moveTo(pts[0].x, pts[0].y); for (p in pts.drop(1)) lineTo(p.x, p.y) }
+    fun line(vararg xy: Float) = Path().apply { moveTo(xy[0] * k, xy[1] * k); for (i in 2 until xy.size step 2) lineTo(xy[i] * k, xy[i + 1] * k) }
     val out = mutableListOf<Pair<Path, Boolean>>() // path, is rim
     out += Path().apply { addArc(oval(HOOP_X, HOOP_Y, 0.75f), -90f, 359.9f) } to true                 // rim
-    out += line(o(22f, 4f), o(28f, 4f)) to false                                                       // backboard
+    out += line(22f, 4f, 28f, 4f) to false                                                       // backboard
     out += Path().apply { addArc(oval(HOOP_X, HOOP_Y, 4f), 0f, 180f) } to false                        // restricted area
-    out += line(o(17f, 0f), o(17f, 19f), o(33f, 19f), o(33f, 0f)) to false                            // key
+    out += line(17f, 0f, 17f, 19f, 33f, 19f, 33f, 0f) to false                            // key
     out += Path().apply { addArc(oval(25f, 19f, 6f), 180f, 359.9f) } to false                         // free-throw circle
-    out += line(o(3f, 0f), o(3f, CORNER_Y)) to false                                                   // left corner
-    out += line(o(47f, 0f), o(47f, CORNER_Y)) to false                                                 // right corner
+    out += line(3f, 0f, 3f, CORNER_Y) to false                                                   // left corner
+    out += line(47f, 0f, 47f, CORNER_Y) to false                                                 // right corner
     out += Path().apply { addArc(oval(HOOP_X, HOOP_Y, THREE_R), 157.86f, -135.72f) } to false          // arc, left to right
     out += Path().apply { addArc(oval(25f, 47f, 6f), 180f, 180f) } to false                            // center circle
-    out += line(o(0f, COURT_H), o(0f, 0f), o(COURT_W, 0f), o(COURT_W, COURT_H), o(0f, COURT_H)) to false // boundary
+    out += line(0f, COURT_H, 0f, 0f, COURT_W, 0f, COURT_W, COURT_H, 0f, COURT_H) to false // boundary
     return out
 }
 
