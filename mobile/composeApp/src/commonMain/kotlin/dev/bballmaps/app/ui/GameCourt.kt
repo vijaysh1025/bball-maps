@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
@@ -56,6 +57,16 @@ fun GameCourt(
     // 0 = not on the floor, 1 = landed. Snapshot map so the Canvas redraws as entries appear.
     val progress = remember { mutableStateMapOf<String, Animatable<Float, AnimationVector1D>>() }
     val ripple = remember { Animatable(1f) }
+    // Lines trace themselves on entry; leaving fades the shots and erases the lines.
+    val lines = remember { Animatable(0f) }
+    val presence = remember { Animatable(1f) }
+    LaunchedEffect(Unit) { lines.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) }
+    OnChartExit {
+        coroutineScope {
+            launch { presence.animateTo(0f, tween(260)) }
+            launch { delay(100); lines.animateTo(0f, tween(380, easing = FastOutSlowInEasing)) }
+        }
+    }
     val shown = shots.take(revealed.coerceIn(0, shots.size))
     val shownIds = shown.map { it.playId }
     val latest = shown.lastOrNull()?.playId
@@ -101,7 +112,10 @@ fun GameCourt(
     ) {
         val k = size.width / COURT_W
         drawRect(colors.surfaceVariant)
-        drawCourtLines(k, lineColor)
+        drawCourtLines(k, lineColor, lines.value)
+        // shots wait for the lines to be mostly drawn, and leave before them
+        val shotsAlpha = presence.value * ((lines.value - 0.5f) / 0.5f).coerceIn(0f, 1f)
+        if (shotsAlpha <= 0f) return@Canvas
 
         val dimOthers = highlightIds.isNotEmpty()
         // draw every shot that is on the floor or still fading out; misses first so makes sit on top
@@ -111,7 +125,7 @@ fun GameCourt(
             val c = Offset((s.x + jitter(s.playId, 1)) * k, (s.y + jitter(s.playId, 2)) * k)
             if (c.y > size.height) continue
             val focus = !dimOthers || s.playId in highlightIds
-            val alpha = p.coerceIn(0f, 1f) * if (focus) 1f else 0.22f
+            val alpha = p.coerceIn(0f, 1f) * shotsAlpha * if (focus) 1f else 0.22f
             // drops from above: big and faint, then lands at full size (spring overshoots a little)
             val scale = 1f + (1f - p) * 1.6f
             if (s.made) drawCircle(s.color.copy(alpha = 0.9f * alpha), radius = k * 0.58f * scale, center = c)
@@ -121,10 +135,10 @@ fun GameCourt(
             }
             if (s.playId == latest && ripple.value < 1f) {
                 val r = ripple.value
-                drawCircle(s.color.copy(alpha = (1f - r) * 0.8f), radius = k * (0.6f + r * 3f), center = c, style = Stroke(k * 0.22f))
+                drawCircle(s.color.copy(alpha = (1f - r) * 0.8f * shotsAlpha), radius = k * (0.6f + r * 3f), center = c, style = Stroke(k * 0.22f))
             }
             if (s.playId == selectedId) {
-                drawCircle(ringColor, radius = k * 1.3f, center = c, style = Stroke(k * 0.26f))
+                drawCircle(ringColor.copy(alpha = shotsAlpha), radius = k * 1.3f, center = c, style = Stroke(k * 0.26f))
             }
         }
     }

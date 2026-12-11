@@ -5,12 +5,28 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,6 +73,29 @@ fun Court(
     val measurer = rememberTextMeasurer()
     val badgeStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
 
+    // Entry: the lines trace themselves, then shots sweep out from the rim. A new set of shots
+    // (filters changed) first erases the old ones back toward the rim. Leaving erases everything.
+    val lines = remember { Animatable(0f) }
+    val reveal = remember { Animatable(0f) }
+    var shown by remember { mutableStateOf(shots) }
+    LaunchedEffect(Unit) { lines.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(shots) {
+        if (shown !== shots) {
+            if (reveal.value > 0f && shown.isNotEmpty()) reveal.animateTo(0f, tween(260, easing = LinearEasing))
+            shown = shots
+        }
+        if (shots.isNotEmpty()) {
+            if (lines.value < 0.4f) delay(250)
+            reveal.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        }
+    }
+    OnChartExit {
+        coroutineScope {
+            launch { reveal.animateTo(0f, tween(300, easing = LinearEasing)) }
+            launch { delay(120); lines.animateTo(0f, tween(380, easing = FastOutSlowInEasing)) }
+        }
+    }
+
     Canvas(
         modifier.fillMaxWidth().aspectRatio(COURT_W / COURT_H)
             .pointerInput(shots, view) {
@@ -72,17 +111,23 @@ fun Court(
     ) {
         val k = size.width / COURT_W
         drawRect(colors.surfaceVariant)
-        drawCourtLines(k, lineColor)
+        drawCourtLines(k, lineColor, lines.value)
 
         val dotAlpha = if (view == ChartView.ZONES) 0.18f else 1f
+        val p = reveal.value
         // misses first so makes sit on top
-        for (s in shots.sortedBy { it.made }) {
+        for (s in shown.sortedBy { it.made }) {
             val c = shotPoint(s, k)
             if (c.y > size.height) continue
-            if (s.made) drawCircle(Orange.copy(alpha = 0.85f * dotAlpha), radius = k * 0.34f, center = c)
-            else drawCircle(missColor.copy(alpha = 0.7f * dotAlpha), radius = k * 0.3f, center = c, style = Stroke(k * 0.1f))
+            // near the rim first, out to the arc and beyond last; erasing runs the other way
+            val d = (hypot(s.x.toFloat() - 25f, s.y.toFloat() - 5.25f) / 30f).coerceIn(0f, 1f)
+            val t = ((p - d * 0.6f) / 0.4f).coerceIn(0f, 1f)
+            if (t <= 0f) continue
+            val r = 0.4f + 0.6f * t
+            if (s.made) drawCircle(Orange.copy(alpha = 0.85f * dotAlpha * t), radius = k * 0.34f * r, center = c)
+            else drawCircle(missColor.copy(alpha = 0.7f * dotAlpha * t), radius = k * 0.3f * r, center = c, style = Stroke(k * 0.1f))
         }
-        if (view == ChartView.DOTS) shots.firstOrNull { it.id == selectedId }?.let { s ->
+        if (view == ChartView.DOTS && p > 0.99f) shown.firstOrNull { it.id == selectedId }?.let { s ->
             drawCircle(colors.onSurface, radius = k * 0.9f, center = shotPoint(s, k), style = Stroke(k * 0.18f))
         }
 
@@ -102,8 +147,8 @@ fun Court(
                 val h = layout.size.height + pad
                 val cx = (anchor.x * k).coerceIn(w / 2, size.width - w / 2)
                 val topLeft = Offset(cx - w / 2, anchor.y * k - h / 2)
-                drawRoundRect(bg, topLeft, Size(w, h), CornerRadius(h / 3))
-                drawText(layout, topLeft = Offset(topLeft.x + pad, topLeft.y + pad / 2))
+                drawRoundRect(bg.copy(alpha = p), topLeft, Size(w, h), CornerRadius(h / 3))
+                drawText(layout, topLeft = Offset(topLeft.x + pad, topLeft.y + pad / 2), alpha = p)
             }
         }
     }
@@ -123,20 +168,48 @@ internal fun jitter(id: String, salt: Int): Float {
 private fun shotPoint(s: ShotChartQuery.Shot, k: Float) =
     Offset((s.x.toFloat() + jitter(s.id, 1)) * k, (s.y.toFloat() + jitter(s.id, 2)) * k)
 
-internal fun DrawScope.drawCourtLines(k: Float, line: Color) {
-    val stroke = Stroke(width = k * 0.28f)
+/**
+ * The court markings as separate strokes, in the order they are drawn in. Each is traced from its
+ * start, so [progress] 0..1 "draws" the court and running it backwards erases it.
+ */
+private fun courtStrokes(k: Float): List<Pair<Path, Boolean>> {
     fun o(x: Float, y: Float) = Offset(x * k, y * k)
-    fun sz(w: Float, h: Float) = Size(w * k, h * k)
+    fun oval(cx: Float, cy: Float, r: Float) = Rect(o(cx - r, cy - r), Size(2 * r * k, 2 * r * k))
+    fun line(vararg pts: Offset) = Path().apply { moveTo(pts[0].x, pts[0].y); for (p in pts.drop(1)) lineTo(p.x, p.y) }
+    val out = mutableListOf<Pair<Path, Boolean>>() // path, is rim
+    out += Path().apply { addArc(oval(HOOP_X, HOOP_Y, 0.75f), -90f, 359.9f) } to true                 // rim
+    out += line(o(22f, 4f), o(28f, 4f)) to false                                                       // backboard
+    out += Path().apply { addArc(oval(HOOP_X, HOOP_Y, 4f), 0f, 180f) } to false                        // restricted area
+    out += line(o(17f, 0f), o(17f, 19f), o(33f, 19f), o(33f, 0f)) to false                            // key
+    out += Path().apply { addArc(oval(25f, 19f, 6f), 180f, 359.9f) } to false                         // free-throw circle
+    out += line(o(3f, 0f), o(3f, CORNER_Y)) to false                                                   // left corner
+    out += line(o(47f, 0f), o(47f, CORNER_Y)) to false                                                 // right corner
+    out += Path().apply { addArc(oval(HOOP_X, HOOP_Y, THREE_R), 157.86f, -135.72f) } to false          // arc, left to right
+    out += Path().apply { addArc(oval(25f, 47f, 6f), 180f, 180f) } to false                            // center circle
+    out += line(o(0f, COURT_H), o(0f, 0f), o(COURT_W, 0f), o(COURT_W, COURT_H), o(0f, COURT_H)) to false // boundary
+    return out
+}
 
-    drawRect(line, o(0f, 0f), sz(COURT_W, COURT_H), style = stroke)
-    drawRect(line, o(17f, 0f), sz(16f, 19f), style = stroke)                       // key
-    drawCircle(line, 6f * k, o(25f, 19f), style = stroke)                           // free-throw circle
-    drawLine(line, o(22f, 4f), o(28f, 4f), k * 0.45f)                                // backboard
-    drawCircle(Orange, 0.75f * k, o(HOOP_X, HOOP_Y), style = Stroke(k * 0.32f))      // rim
-    drawArc(line, 0f, 180f, false, o(HOOP_X - 4f, HOOP_Y - 4f), sz(8f, 8f), style = stroke) // restricted area
-    // three-point line: straight corners, then the arc between them
-    drawLine(line, o(3f, 0f), o(3f, CORNER_Y), stroke.width)
-    drawLine(line, o(47f, 0f), o(47f, CORNER_Y), stroke.width)
-    drawArc(line, 22.14f, 135.72f, false, o(HOOP_X - THREE_R, HOOP_Y - THREE_R), sz(THREE_R * 2, THREE_R * 2), style = stroke)
-    drawArc(line, 180f, 180f, false, o(19f, 41f), sz(12f, 12f), style = stroke)     // center circle
+/** Draws the court lines, [progress] of the way through tracing them (1 = the full court). */
+internal fun DrawScope.drawCourtLines(k: Float, line: Color, progress: Float = 1f) {
+    if (progress <= 0f) return
+    val stroke = Stroke(width = k * 0.28f, cap = StrokeCap.Round)
+    val strokes = courtStrokes(k)
+    val measure = PathMeasure()
+    strokes.forEachIndexed { i, (path, rim) ->
+        // each stroke starts a little after the one before, so the court builds up rather than all at once
+        val start = i * 0.05f
+        val local = ((progress - start) / (1f - 0.05f * (strokes.size - 1))).coerceIn(0f, 1f)
+        if (local <= 0f) return@forEachIndexed
+        val style = if (rim) Stroke(k * 0.32f, cap = StrokeCap.Round) else stroke
+        val color = if (rim) Orange else line
+        if (local >= 1f) {
+            drawPath(path, color, style = style)
+        } else {
+            measure.setPath(path, false)
+            val seg = Path()
+            measure.getSegment(0f, measure.length * local, seg, true)
+            drawPath(seg, color, style = style)
+        }
+    }
 }

@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,8 @@ import dev.bballmaps.app.ui.AppTheme
 import dev.bballmaps.app.ui.AskNote
 import dev.bballmaps.app.ui.AskSheet
 import dev.bballmaps.app.ui.AskSheetState
+import dev.bballmaps.app.ui.ChartExit
+import dev.bballmaps.app.ui.LocalChartExit
 import dev.bballmaps.app.ui.ChartFilter
 import dev.bballmaps.app.ui.ChartView
 import dev.bballmaps.app.ui.GameScreen
@@ -88,8 +91,21 @@ fun App() {
     // what the game screen reports about itself (filters, highlights), for follow-up questions
     var gameContext by remember { mutableStateOf<String?>(null) }
 
-    fun push(s: Screen) { stack = stack + s }
-    fun pop() { if (stack.size > 1) stack = stack.dropLast(1) }
+    // The chart on screen erases itself before the screen changes (see ChartExit).
+    val chartExit = remember { ChartExit() }
+    var leaving by remember { mutableStateOf(false) }
+    fun leaveThen(change: () -> Unit) {
+        if (leaving) return
+        leaving = true
+        scope.launch {
+            try { chartExit.run() } finally {
+                change()
+                leaving = false
+            }
+        }
+    }
+    fun push(s: Screen) = leaveThen { stack = stack + s }
+    fun pop() { if (stack.size > 1) leaveThen { stack = stack.dropLast(1) } }
     fun replaceTop(s: Screen) { stack = stack.dropLast(1) + s }
 
     /** Opens the screen the answer picked. Returns false when the answer stays on the sheet. */
@@ -140,6 +156,7 @@ fun App() {
     }
 
     AppTheme {
+        CompositionLocalProvider(LocalChartExit provides chartExit) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             PlatformBackHandler(enabled = stack.size > 1) { pop() }
             Box(Modifier.fillMaxSize()) {
@@ -210,6 +227,7 @@ fun App() {
                     onDismiss = { askOpen = false },
                 )
             }
+        }
         }
     }
 }
