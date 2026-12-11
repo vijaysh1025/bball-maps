@@ -102,7 +102,7 @@ fun ShotChartScreen(
                 chart != null -> {
                     ShotDetail(state.selected, state.view)
                     Totals(chart, state.filter.made)
-                    ZoneTable(chart)
+                    ZoneTable(chart, state.filter.made)
                     RecentGames(api, target, season, onOpenGame)
                 }
             }
@@ -209,7 +209,7 @@ private fun Stat(value: String, label: String) {
 }
 
 @Composable
-private fun ZoneTable(chart: ShotChartQuery.ShotChart) {
+private fun ZoneTable(chart: ShotChartQuery.ShotChart, made: Boolean? = null) {
     if (chart.zones.isEmpty()) {
         Spacer(Modifier.height(16.dp))
         Text("No shots match these filters.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -218,6 +218,33 @@ private fun ZoneTable(chart: ShotChartQuery.ShotChart) {
     val league = chart.leagueBaseline.associate { it.zone.rawValue to it.fgPct }
     Spacer(Modifier.height(18.dp))
     Text("By zone", fontWeight = FontWeight.SemiBold)
+    if (made != null) {
+        // Only makes or only misses: FG% would read 100% / 0%, so show where the shots came from.
+        val noun = if (made) "makes" else "misses"
+        val zones = chart.zones.filter { it.zone.rawValue != "BACKCOURT" }
+        val total = zones.sumOf { it.attempts }.coerceAtLeast(1)
+        Text("Bar is the share of $noun from each zone", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        for (z in zones) {
+            val share = z.attempts.toDouble() / total
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(zoneLabel(z.zone.rawValue), fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text("${z.attempts} $noun", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(10.dp))
+                Text(pct(share), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(52.dp))
+            }
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.fillMaxWidth().height(8.dp)) {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)))
+                Box(
+                    Modifier.fillMaxWidth(share.toFloat().coerceIn(0f, 1f)).fillMaxHeight()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (made) Orange else Cold),
+                )
+            }
+        }
+        return
+    }
     Text("Bar is FG%; the tick is the league average", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     for (z in chart.zones.filter { it.zone.rawValue != "BACKCOURT" }) {
         val lg = league[z.zone.rawValue] ?: 0.0
