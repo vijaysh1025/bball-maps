@@ -78,7 +78,7 @@ fun Court(
 ) {
     val colors = MaterialTheme.colorScheme
     val lineColor = colors.onSurfaceVariant.copy(alpha = 0.55f)
-    val missColor = colors.onSurfaceVariant
+    val missColor = Miss
     val measurer = rememberTextMeasurer()
     val badgeStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
 
@@ -156,7 +156,7 @@ fun Court(
             val t = ((p - d * 0.6f) / 0.4f).coerceIn(0f, 1f)
             if (t <= 0f) continue
             val r = 0.4f + 0.6f * t
-            if (s.made) drawCircle(Orange.copy(alpha = 0.85f * dotAlpha * t), radius = k * 0.34f * r, center = c)
+            if (s.made) drawCircle(Make.copy(alpha = 0.85f * dotAlpha * t), radius = k * 0.34f * r, center = c)
             else drawCircle(missColor.copy(alpha = 0.7f * dotAlpha * t), radius = k * 0.3f * r, center = c, style = Stroke(k * 0.1f))
         }
         if (view == ChartView.DOTS && p > 0.99f) shown.firstOrNull { it.id == selectedId }?.let { s ->
@@ -168,10 +168,10 @@ fun Court(
                 val anchor = zoneAnchors[z.zone.rawValue] ?: continue
                 val diff = z.fgPct - (league[z.zone.rawValue] ?: z.fgPct)
                 val bg = when {
-                    z.attempts < 5 -> Color(0xFF8A8079)
-                    diff > 0.03 -> Orange
+                    z.attempts < 5 -> Color(0xFF5E6E85)
+                    diff > 0.03 -> Make
                     diff < -0.03 -> Cold
-                    else -> Color(0xFF8A8079)
+                    else -> Color(0xFF5E6E85)
                 }
                 val layout = measurer.measure("${pct(z.fgPct)}\n${z.makes}/${z.attempts}", badgeStyle)
                 val pad = k * 0.6f
@@ -236,7 +236,7 @@ internal fun DrawScope.drawCourtLines(k: Float, line: Color, progress: Float = 1
         val local = ((progress - start) / (1f - 0.05f * (strokes.size - 1))).coerceIn(0f, 1f)
         if (local <= 0f) return@forEachIndexed
         val style = if (rim) Stroke(k * 0.45f, cap = StrokeCap.Round) else stroke
-        val color = if (rim) Orange else line
+        val color = if (rim) Rim else line
         if (local >= 1f) {
             drawPath(path, color, style = style)
         } else {

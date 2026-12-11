@@ -5,37 +5,45 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val Orange = Color(0xFFD9531A)
-val OrangeLight = Color(0xFFFF7D42)
-val Wood = Color(0xFFF5E6CF)
-val WoodDark = Color(0xFF2A2118)
-val Teal = Color(0xFF0F5F69)
-val Cold = Color(0xFF3B7DD8)
+/** Made shots, and zones hotter than the league. Spring green. */
+val Make = Color(0xFF4ADE80)
+/** Missed shots on the team chart: a grey-blue that sits back on the navy court. */
+val Miss = Color(0xFF7487A3)
+/** Zones colder than the league. */
+val Cold = Color(0xFF7FA7D9)
+/** The rim, the one bit of basketball orange left on the court. */
+val Rim = Color(0xFFFF8A3D)
+/** Team colors on the game breakdown, kept apart from the navy court and from each other. */
+val HomeTeam = Color(0xFFFFB547)
+val AwayTeam = Color(0xFF7CC4FF)
 
-// Arena at night: near-black surfaces, a dark hardwood court, and bright orange for makes.
+private val Steel = Color(0xFF9DB4C8)
+private val Navy = Color(0xFF0B1220)
+
+// Midnight Navy: deep blue-grey surfaces, a navy court with pale steel lines, spring-green makes.
 private val dark = darkColorScheme(
-    primary = OrangeLight,
-    onPrimary = Color.Black,
-    primaryContainer = Color(0xFF5A2A12),
-    onPrimaryContainer = Color(0xFFFFE3CF),
-    secondary = Color(0xFF63C3CC),
-    onSecondary = Color.Black,
-    secondaryContainer = Color(0xFF3A2416),
-    onSecondaryContainer = Color(0xFFFFE3CF),
+    primary = Steel,
+    onPrimary = Navy,
+    primaryContainer = Color(0xFF26354D),
+    onPrimaryContainer = Color(0xFFDCE7F2),
+    secondary = Make,
+    onSecondary = Navy,
+    secondaryContainer = Color(0xFF1E293B),
+    onSecondaryContainer = Color(0xFFDCE7F2),
     tertiary = Color(0xFF8FB8F0),
-    background = Color(0xFF0D0E10),
-    onBackground = Color(0xFFF2ECE5),
-    surface = Color(0xFF15171A),
-    onSurface = Color(0xFFF2ECE5),
-    surfaceVariant = WoodDark,
-    onSurfaceVariant = Color(0xFFB3A99F),
-    surfaceContainerLowest = Color(0xFF0D0E10),
-    surfaceContainerLow = Color(0xFF15171A),
-    surfaceContainer = Color(0xFF1B1D21),
-    surfaceContainerHigh = Color(0xFF222429),
-    surfaceContainerHighest = Color(0xFF2A2D32),
-    outline = Color(0xFF3B352F),
-    outlineVariant = Color(0xFF2C2824),
+    background = Navy,
+    onBackground = Color(0xFFE8EEF5),
+    surface = Color(0xFF141C2B),
+    onSurface = Color(0xFFE8EEF5),
+    surfaceVariant = Color(0xFF1A2436),
+    onSurfaceVariant = Steel,
+    surfaceContainerLowest = Navy,
+    surfaceContainerLow = Color(0xFF111827),
+    surfaceContainer = Color(0xFF141C2B),
+    surfaceContainerHigh = Color(0xFF1B2537),
+    surfaceContainerHighest = Color(0xFF232F44),
+    outline = Color(0xFF34435A),
+    outlineVariant = Color(0xFF253247),
     error = Color(0xFFFF8A7A),
 )
 

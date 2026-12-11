@@ -154,8 +154,8 @@ private fun ShotDetail(shot: ShotChartQuery.Shot?, view: ChartView) {
     Spacer(Modifier.height(10.dp))
     if (shot == null) {
         Text(
-            if (view == ChartView.DOTS) "Orange dots are makes, rings are misses. Tap a shot for details."
-            else "Zone colour: orange is better than league average, blue is worse.",
+            if (view == ChartView.DOTS) "Green dots are makes, rings are misses. Tap a shot for details."
+            else "Zone colour: green is better than league average, blue is worse.",
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         return
@@ -239,7 +239,7 @@ private fun ZoneTable(chart: ShotChartQuery.ShotChart, made: Boolean? = null) {
                 Box(
                     Modifier.fillMaxWidth(share.toFloat().coerceIn(0f, 1f)).fillMaxHeight()
                         .clip(RoundedCornerShape(4.dp))
-                        .background(if (made) Orange else Cold),
+                        .background(if (made) Make else Miss),
                 )
             }
         }
@@ -261,7 +261,7 @@ private fun ZoneTable(chart: ShotChartQuery.ShotChart, made: Boolean? = null) {
             Box(
                 Modifier.fillMaxWidth(z.fgPct.toFloat().coerceIn(0f, 1f)).fillMaxHeight()
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (z.fgPct >= lg) Orange else Cold),
+                    .background(if (z.fgPct >= lg) Make else Cold),
             )
             LeagueTick(lg)
         }

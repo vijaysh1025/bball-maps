@@ -55,8 +55,8 @@ import dev.bballmaps.app.graphql.GameQuery
 import dev.bballmaps.app.graphql.fragment.GameAnswerFields
 import dev.bballmaps.app.graphql.type.HomeAway
 
-private val AwayColor = Cold
-private val HomeColor = Orange
+private val AwayColor = AwayTeam
+private val HomeColor = HomeTeam
 
 private sealed interface ListRow {
     val key: String
