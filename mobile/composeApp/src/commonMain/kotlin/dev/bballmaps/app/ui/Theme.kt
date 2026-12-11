@@ -22,14 +22,15 @@ private val Navy = Color(0xFF0B1220)
 
 // Midnight Navy: deep blue-grey surfaces, a navy court with pale steel lines, spring-green makes.
 private val dark = darkColorScheme(
-    primary = Steel,
+    primary = Make,
     onPrimary = Navy,
     primaryContainer = Color(0xFF26354D),
     onPrimaryContainer = Color(0xFFDCE7F2),
     secondary = Make,
     onSecondary = Navy,
-    secondaryContainer = Color(0xFF1E293B),
-    onSecondaryContainer = Color(0xFFDCE7F2),
+    // selected chips, tabs and the Filters button: a deep green so the choice is obvious on navy
+    secondaryContainer = Color(0xFF1F4D35),
+    onSecondaryContainer = Color(0xFFC4F5D5),
     tertiary = Color(0xFF8FB8F0),
     background = Navy,
     onBackground = Color(0xFFE8EEF5),

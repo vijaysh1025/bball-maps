@@ -92,7 +92,7 @@ fun FilterSection(title: String, content: @Composable () -> Unit) {
 @Composable
 fun <T> ChoiceChips(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     options.forEach { (v, label) ->
-        FilterChip(selected = selected == v, onClick = { onSelect(v) }, label = { Text(label) })
+        FilterChip(selected = selected == v, onClick = { onSelect(v) }, label = { Text(if (selected == v) "✓ $label" else label) })
     }
 }
 
