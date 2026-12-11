@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -99,19 +100,21 @@ fun GameCourt(
 
     val currentShots = rememberUpdatedState(shown)
     Canvas(
-        modifier.fillMaxWidth().aspectRatio(COURT_W / COURT_H)
+        modifier.fillMaxWidth().aspectRatio(VIEW_W / VIEW_H)
             .pointerInput(Unit) {
                 detectTapGestures { pos ->
-                    val k = size.width / COURT_W
-                    val fx = pos.x / k
-                    val fy = pos.y / k
+                    val k = size.width / VIEW_W
+                    val fx = pos.x / k - COURT_PAD
+                    val fy = pos.y / k - COURT_PAD
                     val nearest = currentShots.value.minByOrNull { hypot(it.x - fx, it.y - fy) }
                     onTap(nearest?.takeIf { hypot(it.x - fx, it.y - fy) < 3f }?.playId)
                 }
             },
     ) {
-        val k = size.width / COURT_W
+        val k = size.width / VIEW_W
         drawRect(colors.surfaceVariant)
+        // the court sits inside a small margin, so the boundary lines and corners aren't clipped
+        translate(COURT_PAD * k, COURT_PAD * k) {
         drawCourtLines(k, lineColor, lines.value)
         // shots wait for the lines to be mostly drawn, and leave before them
         val shotsAlpha = presence.value * ((lines.value - 0.5f) / 0.5f).coerceIn(0f, 1f)
@@ -123,7 +126,7 @@ fun GameCourt(
             val p = progress[s.playId]?.value ?: continue
             if (p <= 0.001f) continue
             val c = Offset((s.x + jitter(s.playId, 1)) * k, (s.y + jitter(s.playId, 2)) * k)
-            if (c.y > size.height) continue
+            if (c.y > COURT_H * k) continue
             val focus = !dimOthers || s.playId in highlightIds
             val alpha = p.coerceIn(0f, 1f) * shotsAlpha * if (focus) 1f else 0.22f
             // drops from above: big and faint, then lands at full size (spring overshoots a little)
@@ -140,6 +143,7 @@ fun GameCourt(
             if (s.playId == selectedId) {
                 drawCircle(ringColor.copy(alpha = shotsAlpha), radius = k * 1.3f, center = c, style = Stroke(k * 0.26f))
             }
+        }
         }
     }
 }

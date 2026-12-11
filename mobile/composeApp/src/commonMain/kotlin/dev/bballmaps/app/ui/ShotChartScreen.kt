@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -76,7 +75,7 @@ fun ShotChartScreen(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()),
     ) {
         Header(target, season, onBack)
-        Filters(state.filter, vm::setFilter)
+        ChartFilterControls(state.filter, vm::setFilter)
         ViewToggle(state.view, vm::setView)
         Spacer(Modifier.height(8.dp))
 
@@ -133,32 +132,6 @@ private fun Header(target: ChartTarget, season: Int, onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Box(Modifier.size(width = 6.dp, height = 44.dp).clip(RoundedCornerShape(3.dp)).background(accent))
-    }
-}
-
-@Composable
-private fun ChipRow(content: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) { content() }
-}
-
-@Composable
-private fun Filters(f: ChartFilter, onChange: (ChartFilter) -> Unit) {
-    Spacer(Modifier.height(10.dp))
-    ChipRow {
-        listOf(null to "All shots", true to "Makes", false to "Misses").forEach { (v, label) ->
-            FilterChip(selected = f.made == v, onClick = { onChange(f.copy(made = v)) }, label = { Text(label) })
-        }
-        listOf(null to "Season", 10 to "Last 10", 5 to "Last 5").forEach { (v, label) ->
-            FilterChip(selected = f.lastNGames == v, onClick = { onChange(f.copy(lastNGames = v)) }, label = { Text(label) })
-        }
-    }
-    ChipRow {
-        listOf(null to "All quarters", 1 to "Q1", 2 to "Q2", 3 to "Q3", 4 to "Q4", 5 to "OT").forEach { (v, label) ->
-            FilterChip(selected = f.period == v, onClick = { onChange(f.copy(period = v)) }, label = { Text(label) })
-        }
     }
 }
 

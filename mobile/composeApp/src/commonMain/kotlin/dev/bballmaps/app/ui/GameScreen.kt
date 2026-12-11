@@ -27,10 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -169,7 +165,7 @@ fun GameScreen(
             }
             game != null -> {
                 AnswerCard(state.ask, vm::clearAnswer)
-                Filters(state, awayAbbr, homeAbbr, vm::setFilter)
+                GameFilterControls(state, awayAbbr, homeAbbr, vm::setFilter)
                 if (game.plays.isEmpty()) {
                     Text(
                         "No play-by-play stored for this game yet. Run `ingest reprocess` on the backend.",
@@ -242,50 +238,6 @@ private fun AnswerCard(ask: AskState, onClear: () -> Unit) {
         }
     }
     Spacer(Modifier.height(4.dp))
-}
-
-@Composable
-private fun Filters(state: GameUiState, awayAbbr: String, homeAbbr: String, onChange: (PlayFilter) -> Unit) {
-    val f = state.filter
-    var playerMenu by remember { mutableStateOf(false) }
-    val homeId = state.game?.gameFields?.homeTeam?.teamFields?.id
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        listOf(null to "Both", HomeAway.AWAY to awayAbbr, HomeAway.HOME to homeAbbr).forEach { (v, label) ->
-            FilterChip(selected = f.team == v, onClick = { onChange(f.copy(team = v, playerId = null)) }, label = { Text(label) })
-        }
-        Box {
-            val name = state.players.firstOrNull { it.id == f.playerId }?.name
-            FilterChip(selected = name != null, onClick = { playerMenu = true }, label = { Text(name ?: "Player ▾") })
-            DropdownMenu(expanded = playerMenu, onDismissRequest = { playerMenu = false }) {
-                DropdownMenuItem(text = { Text("All players") }, onClick = { onChange(f.copy(playerId = null)); playerMenu = false })
-                state.players.sortedWith(compareBy<GamePlayer>({ it.teamId == homeId }, { it.name })).forEach { p ->
-                    DropdownMenuItem(
-                        text = { Text("${if (p.teamId == homeId) homeAbbr else awayAbbr} · ${p.name}") },
-                        onClick = { onChange(f.copy(playerId = p.id, team = null)); playerMenu = false },
-                    )
-                }
-            }
-        }
-        FilterChip(selected = f.made == true, onClick = { onChange(f.copy(made = if (f.made == true) null else true)) }, label = { Text("Makes") })
-        FilterChip(selected = f.made == false, onClick = { onChange(f.copy(made = if (f.made == false) null else false)) }, label = { Text("Misses") })
-        FilterChip(selected = f.shotsOnly, onClick = { onChange(f.copy(shotsOnly = !f.shotsOnly)) }, label = { Text("Shots only") })
-        // filters only the Ask bar sets: shown so they can be removed one by one
-        if (f.periods.isNotEmpty()) {
-            InputChip(selected = true, onClick = { onChange(f.copy(periods = emptyList())) },
-                label = { Text(f.periods.joinToString(" ") { periodLabel(it) } + "  ✕") })
-        }
-        f.pointsAttempted?.let { pts ->
-            InputChip(selected = true, onClick = { onChange(f.copy(pointsAttempted = null)) }, label = { Text("${pts}PT  ✕") })
-        }
-        if (f.zones.isNotEmpty()) {
-            InputChip(selected = true, onClick = { onChange(f.copy(zones = emptyList())) },
-                label = { Text(f.zones.joinToString(", ") { zoneLabel(it) } + "  ✕") })
-        }
-    }
 }
 
 @Composable

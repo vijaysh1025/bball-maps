@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -43,6 +45,10 @@ import kotlin.math.hypot
 /** Feet. Baseline at the top, so the view looks like a broadcast camera behind the basket. */
 internal const val COURT_W = 50f
 internal const val COURT_H = 47f
+/** Margin around the court, in feet, so the boundary lines draw whole. */
+internal const val COURT_PAD = 1.2f
+internal const val VIEW_W = COURT_W + 2 * COURT_PAD
+internal const val VIEW_H = COURT_H + 2 * COURT_PAD
 private const val HOOP_X = 25f
 private const val HOOP_Y = 5.25f
 private const val THREE_R = 23.75f
@@ -112,20 +118,22 @@ fun Court(
     }
 
     Canvas(
-        modifier.fillMaxWidth().aspectRatio(COURT_W / COURT_H)
+        modifier.fillMaxWidth().aspectRatio(VIEW_W / VIEW_H)
             .pointerInput(shots, view) {
                 detectTapGestures { pos ->
                     if (view != ChartView.DOTS) return@detectTapGestures
-                    val k = size.width / COURT_W
-                    val fx = pos.x / k
-                    val fy = pos.y / k
+                    val k = size.width / VIEW_W
+                    val fx = pos.x / k - COURT_PAD
+                    val fy = pos.y / k - COURT_PAD
                     val nearest = shots.minByOrNull { hypot(it.x.toFloat() - fx, it.y.toFloat() - fy) }
                     onTap(nearest?.takeIf { hypot(it.x.toFloat() - fx, it.y.toFloat() - fy) < 2.5f })
                 }
             },
     ) {
-        val k = size.width / COURT_W
+        val k = size.width / VIEW_W
         drawRect(colors.surfaceVariant)
+        // the court sits inside a small margin, so the boundary lines and corners aren't clipped
+        translate(COURT_PAD * k, COURT_PAD * k) {
         drawCourtLines(k, lineColor, lines.value)
 
         val dotAlpha = if (view == ChartView.ZONES) 0.18f else 1f
@@ -133,7 +141,7 @@ fun Court(
         // misses first so makes sit on top
         for (s in shown.sortedBy { it.made }) {
             val c = shotPoint(s, k)
-            if (c.y > size.height) continue
+            if (c.y > COURT_H * k) continue
             // near the rim first, out to the arc and beyond last; erasing runs the other way
             val d = (hypot(s.x.toFloat() - 25f, s.y.toFloat() - 5.25f) / 30f).coerceIn(0f, 1f)
             val t = ((p - d * 0.6f) / 0.4f).coerceIn(0f, 1f)
@@ -160,11 +168,12 @@ fun Court(
                 val pad = k * 0.6f
                 val w = layout.size.width + pad * 2
                 val h = layout.size.height + pad
-                val cx = (anchor.x * k).coerceIn(w / 2, size.width - w / 2)
+                val cx = (anchor.x * k).coerceIn(w / 2, COURT_W * k - w / 2)
                 val topLeft = Offset(cx - w / 2, anchor.y * k - h / 2)
                 drawRoundRect(bg.copy(alpha = p), topLeft, Size(w, h), CornerRadius(h / 3))
                 drawText(layout, topLeft = Offset(topLeft.x + pad, topLeft.y + pad / 2), alpha = p)
             }
+        }
         }
     }
 }
@@ -201,14 +210,15 @@ private fun courtStrokes(k: Float): List<Pair<Path, Boolean>> {
     out += line(47f, 0f, 47f, CORNER_Y) to false                                                 // right corner
     out += Path().apply { addArc(oval(HOOP_X, HOOP_Y, THREE_R), 157.86f, -135.72f) } to false          // arc, left to right
     out += Path().apply { addArc(oval(25f, 47f, 6f), 180f, 180f) } to false                            // center circle
-    out += line(0f, COURT_H, 0f, 0f, COURT_W, 0f, COURT_W, COURT_H, 0f, COURT_H) to false // boundary
+    // boundary: a closed rectangle so all four corners join square (an open path left one rounded)
+    out += Path().apply { addRect(Rect(Offset.Zero, Size(COURT_W * k, COURT_H * k))) } to false
     return out
 }
 
 /** Draws the court lines, [progress] of the way through tracing them (1 = the full court). */
 internal fun DrawScope.drawCourtLines(k: Float, line: Color, progress: Float = 1f) {
     if (progress <= 0f) return
-    val stroke = Stroke(width = k * 0.28f, cap = StrokeCap.Round)
+    val stroke = Stroke(width = k * 0.42f, cap = StrokeCap.Round, join = StrokeJoin.Miter)
     val strokes = courtStrokes(k)
     val measure = PathMeasure()
     strokes.forEachIndexed { i, (path, rim) ->
@@ -216,7 +226,7 @@ internal fun DrawScope.drawCourtLines(k: Float, line: Color, progress: Float = 1
         val start = i * 0.05f
         val local = ((progress - start) / (1f - 0.05f * (strokes.size - 1))).coerceIn(0f, 1f)
         if (local <= 0f) return@forEachIndexed
-        val style = if (rim) Stroke(k * 0.32f, cap = StrokeCap.Round) else stroke
+        val style = if (rim) Stroke(k * 0.45f, cap = StrokeCap.Round) else stroke
         val color = if (rim) Orange else line
         if (local >= 1f) {
             drawPath(path, color, style = style)
