@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -91,8 +92,17 @@ fun Court(
             reveal.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
         }
     }
+    val latestShots by rememberUpdatedState(shots)
     LaunchedEffect(loading) {
-        if (loading && shown.isNotEmpty() && reveal.value > 0f) reveal.animateTo(0f, tween(260, easing = LinearEasing))
+        if (loading) {
+            if (shown.isNotEmpty() && reveal.value > 0f) reveal.animateTo(0f, tween(260, easing = LinearEasing))
+        } else {
+            // the load can bring back the very same list, which doesn't restart the effect above: redraw it
+            delay(50)
+            if (reveal.value == 0f && !reveal.isRunning && shown === latestShots && shown.isNotEmpty()) {
+                reveal.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+            }
+        }
     }
     OnChartExit {
         coroutineScope {
