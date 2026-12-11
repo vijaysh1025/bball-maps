@@ -32,6 +32,78 @@ directive @specifiedBy(
     url: String!
   ) on SCALAR
 
+"Where the app should go for a plain-English question, and what to show there"
+type AskResult {
+  answer: String!
+  "For GAME: filters and highlights inside the game screen"
+  gameAnswer: GameAnswer
+  gameId: ID
+  lastNGames: Int
+  "Team or player chart filter: makes (true), misses (false) or all (null)"
+  made: Boolean
+  "Team or player chart: one quarter, 5 for any overtime"
+  period: Int
+  player: Player
+  screen: AskScreen!
+  team: Team
+  view: ChartViewKind
+}
+
+"One finished game. `plays` is the full play-by-play in order."
+type Game {
+  awayScore: Int
+  awayTeam: Team
+  "US Eastern date the game was played, yyyy-mm-dd"
+  date: String!
+  homeScore: Int
+  homeTeam: Team
+  id: ID!
+  "Every play in order. Empty for games ingested before plays were stored: run `ingest reprocess`."
+  plays: [Play!]!
+  season: Int!
+  seasonType: SeasonType!
+}
+
+"What the game screen should show after a plain-English question. Every filter is the full new value: null or an empty list means no filter."
+type GameAnswer {
+  "One or two sentences that answer the question"
+  answer: String!
+  "The play to scroll the list to, if the answer points at one moment"
+  focusPlayId: ID
+  "Plays the answer is about; the app rings their shots on the court"
+  highlightPlayIds: [ID!]!
+  made: Boolean
+  periods: [Int!]!
+  playerId: ID
+  "2 or 3 to show only twos or threes"
+  pointsAttempted: Int
+  team: HomeAway
+  zones: [ShotZone!]!
+}
+
+type Play {
+  "First participant: the shooter, rebounder, fouler and so on"
+  athleteId: ID
+  athleteName: String
+  awayScore: Int!
+  clock: String!
+  homeScore: Int!
+  id: ID!
+  period: Int!
+  "1 for a free throw, 2 or 3 for a field goal, 0 otherwise"
+  pointsAttempted: Int!
+  scoreValue: Int!
+  scoringPlay: Boolean!
+  "Order within the game; increases with every play"
+  sequence: Int!
+  shootingPlay: Boolean!
+  "Location of a field-goal attempt; null for every other play"
+  shot: Shot
+  teamId: ID
+  text: String!
+  type: String!
+}
+
 type Player {
   fullName: String!
   headshotUrl: String
@@ -48,8 +120,15 @@ type PlayerVolume {
 }
 
 type Query {
+  "Ask the app anything in plain English. Returns the screen to open (team, player or game) and what to show there. `context` describes the current screen; `gameId` is the game on screen, if any."
+  ask(context: String, gameId: ID, question: String!): AskResult!
+  "Ask a plain-English question about one game. Returns filters and highlights for the game screen. `current` optionally describes what the screen shows now, for follow-up questions."
+  askGame(current: String, gameId: ID!, question: String!): GameAnswer!
   "ESPN season year of the latest season with games, e.g. 2027 for 2026-27"
   currentSeason: Int!
+  game(id: ID!): Game
+  "Ingested games, newest first. Pass a team or a player to get only their games."
+  games(first: Int, playerId: ID, season: Int, teamId: ID): [Game!]!
   player(id: ID!): Player
   search(first: Int, query: String!): SearchResults!
   seasons: [Int!]!
@@ -124,6 +203,18 @@ type ZoneSplit {
   fgPct: Float!
   makes: Int!
   zone: ShotZone!
+}
+
+enum AskScreen {
+  GAME
+  HOME
+  PLAYER
+  TEAM
+}
+
+enum ChartViewKind {
+  DOTS
+  ZONES
 }
 
 enum Conference {

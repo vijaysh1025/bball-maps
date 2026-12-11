@@ -25,4 +25,24 @@ class RootQuery : Query {
         Repo.topPlayers(season ?: Config.currentSeason(), (first ?: 20).coerceIn(1, 100))
 
     fun shotChart(filter: ShotFilter): ShotChart = Repo.shotChart(filter)
+
+    fun game(id: ID): Game? = Repo.game(id.value)
+
+    @GraphQLDescription("Ingested games, newest first. Pass a team or a player to get only their games.")
+    fun games(season: Int? = null, teamId: ID? = null, playerId: ID? = null, first: Int? = null): List<Game> =
+        Repo.games(season ?: Config.currentSeason(), teamId?.value, playerId?.value, (first ?: 20).coerceIn(1, 100))
+
+    @GraphQLDescription(
+        "Ask a plain-English question about one game. Returns filters and highlights for the game screen. " +
+            "`current` optionally describes what the screen shows now, for follow-up questions.",
+    )
+    suspend fun askGame(gameId: ID, question: String, current: String? = null): GameAnswer =
+        AskGame.ask(gameId.value, question, current)
+
+    @GraphQLDescription(
+        "Ask the app anything in plain English. Returns the screen to open (team, player or game) and what to " +
+            "show there. `context` describes the current screen; `gameId` is the game on screen, if any.",
+    )
+    suspend fun ask(question: String, context: String? = null, gameId: ID? = null): AskResult =
+        Ask.ask(question, context, gameId?.value)
 }

@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -55,8 +54,20 @@ import dev.bballmaps.app.data.zoneLabel
 import dev.bballmaps.app.graphql.ShotChartQuery
 
 @Composable
-fun ShotChartScreen(api: Api, target: ChartTarget, season: Int, onBack: () -> Unit) {
-    val vm = viewModel(key = "${target.kind}-${target.id}-$season") { ShotChartViewModel(target, season, api) }
+fun ShotChartScreen(
+    api: Api,
+    target: ChartTarget,
+    season: Int,
+    onBack: () -> Unit,
+    onOpenGame: (String) -> Unit = {},
+    initialFilter: ChartFilter = ChartFilter(),
+    initialView: ChartView = ChartView.DOTS,
+    /** Changes when Ask opens this chart, so its filters start fresh instead of reusing the old screen's. */
+    askId: Int = 0,
+) {
+    val vm = viewModel(key = "${target.kind}-${target.id}-$season-$askId") {
+        ShotChartViewModel(target, season, api, initialFilter, initialView)
+    }
     val state by vm.state.collectAsState()
     val chart = state.chart
 
@@ -64,11 +75,11 @@ fun ShotChartScreen(api: Api, target: ChartTarget, season: Int, onBack: () -> Un
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()),
     ) {
         Header(target, season, onBack)
-        Filters(state.filter, vm::setFilter)
+        ChartFilterControls(state.filter, vm::setFilter)
         ViewToggle(state.view, vm::setView)
         Spacer(Modifier.height(8.dp))
 
-        Box(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp))) {
+        Box(Modifier.padding(horizontal = 16.dp)) {
             Court(
                 shots = chart?.shots.orEmpty(),
                 zones = chart?.zones.orEmpty(),
@@ -76,6 +87,7 @@ fun ShotChartScreen(api: Api, target: ChartTarget, season: Int, onBack: () -> Un
                 view = state.view,
                 selectedId = state.selected?.id,
                 onTap = vm::select,
+                loading = state.loading,
             )
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
@@ -89,8 +101,9 @@ fun ShotChartScreen(api: Api, target: ChartTarget, season: Int, onBack: () -> Un
                 }
                 chart != null -> {
                     ShotDetail(state.selected, state.view)
-                    Totals(chart)
-                    ZoneTable(chart)
+                    Totals(chart, state.filter.made)
+                    ZoneTable(chart, state.filter.made)
+                    RecentGames(api, target, season, onOpenGame)
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -122,32 +135,6 @@ private fun Header(target: ChartTarget, season: Int, onBack: () -> Unit) {
     }
 }
 
-@Composable
-private fun ChipRow(content: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) { content() }
-}
-
-@Composable
-private fun Filters(f: ChartFilter, onChange: (ChartFilter) -> Unit) {
-    Spacer(Modifier.height(10.dp))
-    ChipRow {
-        listOf(null to "All shots", true to "Makes", false to "Misses").forEach { (v, label) ->
-            FilterChip(selected = f.made == v, onClick = { onChange(f.copy(made = v)) }, label = { Text(label) })
-        }
-        listOf(null to "Season", 10 to "Last 10", 5 to "Last 5").forEach { (v, label) ->
-            FilterChip(selected = f.lastNGames == v, onClick = { onChange(f.copy(lastNGames = v)) }, label = { Text(label) })
-        }
-    }
-    ChipRow {
-        listOf(null to "All quarters", 1 to "Q1", 2 to "Q2", 3 to "Q3", 4 to "Q4", 5 to "OT").forEach { (v, label) ->
-            FilterChip(selected = f.period == v, onClick = { onChange(f.copy(period = v)) }, label = { Text(label) })
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ViewToggle(view: ChartView, onChange: (ChartView) -> Unit) {
@@ -167,8 +154,8 @@ private fun ShotDetail(shot: ShotChartQuery.Shot?, view: ChartView) {
     Spacer(Modifier.height(10.dp))
     if (shot == null) {
         Text(
-            if (view == ChartView.DOTS) "Orange dots are makes, rings are misses. Tap a shot for details."
-            else "Zone colour: orange is better than league average, blue is worse.",
+            if (view == ChartView.DOTS) "Green dots are makes, rings are misses. Tap a shot for details."
+            else "Zone colour: green is better than league average, blue is worse.",
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         return
@@ -191,9 +178,19 @@ private fun ShotDetail(shot: ShotChartQuery.Shot?, view: ChartView) {
 }
 
 @Composable
-private fun Totals(chart: ShotChartQuery.ShotChart) {
+private fun Totals(chart: ShotChartQuery.ShotChart, made: Boolean?) {
     val t = chart.totals
     Spacer(Modifier.height(14.dp))
+    if (made != null) {
+        // Only makes or only misses: percentages would read 100% / 0%, so show counts instead.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Stat("${t.attempts}", if (made) "Makes" else "Misses")
+            Stat("${t.threeAttempts}", if (made) "3PM" else "3P missed")
+            if (made) Stat("${t.points}", "Points")
+            Stat("${chart.games}", "Games")
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Stat(if (t.attempts == 0) "–" else pct(t.fgPct), "FG%")
         Stat(if (t.threeAttempts == 0) "–" else pct(t.fg3Pct), "3P%")
@@ -212,7 +209,7 @@ private fun Stat(value: String, label: String) {
 }
 
 @Composable
-private fun ZoneTable(chart: ShotChartQuery.ShotChart) {
+private fun ZoneTable(chart: ShotChartQuery.ShotChart, made: Boolean? = null) {
     if (chart.zones.isEmpty()) {
         Spacer(Modifier.height(16.dp))
         Text("No shots match these filters.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -221,6 +218,33 @@ private fun ZoneTable(chart: ShotChartQuery.ShotChart) {
     val league = chart.leagueBaseline.associate { it.zone.rawValue to it.fgPct }
     Spacer(Modifier.height(18.dp))
     Text("By zone", fontWeight = FontWeight.SemiBold)
+    if (made != null) {
+        // Only makes or only misses: FG% would read 100% / 0%, so show where the shots came from.
+        val noun = if (made) "makes" else "misses"
+        val zones = chart.zones.filter { it.zone.rawValue != "BACKCOURT" }
+        val total = zones.sumOf { it.attempts }.coerceAtLeast(1)
+        Text("Bar is the share of $noun from each zone", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        for (z in zones) {
+            val share = z.attempts.toDouble() / total
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(zoneLabel(z.zone.rawValue), fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text("${z.attempts} $noun", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(10.dp))
+                Text(pct(share), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(52.dp))
+            }
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.fillMaxWidth().height(8.dp)) {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)))
+                Box(
+                    Modifier.fillMaxWidth(share.toFloat().coerceIn(0f, 1f)).fillMaxHeight()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (made) Make else Miss),
+                )
+            }
+        }
+        return
+    }
     Text("Bar is FG%; the tick is the league average", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     for (z in chart.zones.filter { it.zone.rawValue != "BACKCOURT" }) {
         val lg = league[z.zone.rawValue] ?: 0.0
@@ -237,7 +261,7 @@ private fun ZoneTable(chart: ShotChartQuery.ShotChart) {
             Box(
                 Modifier.fillMaxWidth(z.fgPct.toFloat().coerceIn(0f, 1f)).fillMaxHeight()
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (z.fgPct >= lg) Orange else Cold),
+                    .background(if (z.fgPct >= lg) Make else Cold),
             )
             LeagueTick(lg)
         }
