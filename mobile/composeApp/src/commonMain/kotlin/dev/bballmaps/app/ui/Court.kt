@@ -66,6 +66,8 @@ fun Court(
     selectedId: String?,
     onTap: (ShotChartQuery.Shot?) -> Unit,
     modifier: Modifier = Modifier,
+    /** True while new shots load: the old ones erase right away instead of waiting for the data. */
+    loading: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val lineColor = colors.onSurfaceVariant.copy(alpha = 0.55f)
@@ -88,6 +90,9 @@ fun Court(
             if (lines.value < 0.4f) delay(250)
             reveal.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
         }
+    }
+    LaunchedEffect(loading) {
+        if (loading && shown.isNotEmpty() && reveal.value > 0f) reveal.animateTo(0f, tween(260, easing = LinearEasing))
     }
     OnChartExit {
         coroutineScope {

@@ -88,6 +88,7 @@ fun ShotChartScreen(
                 view = state.view,
                 selectedId = state.selected?.id,
                 onTap = vm::select,
+                loading = state.loading,
             )
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
