@@ -206,7 +206,11 @@ fun App() {
                                 )
                             }, modifier = Modifier.padding(bottom = 10.dp))
                         }
-                        ExtendedFloatingActionButton(onClick = { askOpen = true }) { Text("✦ Ask") }
+                        ExtendedFloatingActionButton(
+                            onClick = { askOpen = true },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ) { Text("✦ Ask") }
                     }
                 }
             }
