@@ -78,7 +78,7 @@ fun Court(
     loading: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val lineColor = colors.onSurfaceVariant.copy(alpha = 0.55f)
+    val lineColor = CourtLine
     val missColor = Miss
     val measurer = rememberTextMeasurer()
     val badgeStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -249,7 +249,7 @@ internal fun DrawScope.drawCourtBackdrop(base: Color) {
 internal fun DrawScope.drawGlow(color: Color, center: Offset, radius: Float, alpha: Float) {
     if (alpha <= 0f || radius <= 0f) return
     drawCircle(
-        Brush.radialGradient(listOf(color.copy(alpha = 0.42f * alpha), color.copy(alpha = 0.12f * alpha), Color.Transparent), center = center, radius = radius),
+        Brush.radialGradient(listOf(color.copy(alpha = 0.28f * alpha), color.copy(alpha = 0.08f * alpha), Color.Transparent), center = center, radius = radius),
         radius = radius, center = center,
     )
 }
@@ -272,8 +272,8 @@ internal fun DrawScope.drawCourtLines(k: Float, line: Color, progress: Float = 1
             measure.getSegment(0f, measure.length * local, seg, true)
         }
         // glow: two wide, faint passes under the line
-        drawPath(drawn, color.copy(alpha = color.alpha * 0.10f), style = Stroke(style.width * 5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(drawn, color.copy(alpha = color.alpha * 0.22f), style = Stroke(style.width * 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(drawn, color.copy(alpha = color.alpha * 0.03f), style = Stroke(style.width * 4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(drawn, color.copy(alpha = color.alpha * 0.08f), style = Stroke(style.width * 2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawPath(drawn, color, style = style)
     }
 }

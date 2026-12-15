@@ -5,6 +5,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+/** Court lines: a bright pale steel so they read clearly on the navy floor. */
+val CourtLine = Color(0xFFC3D4E4)
+
 /** Made shots, and zones hotter than the league. Spring green. */
 val Make = Color(0xFF4ADE80)
 /** Missed shots on the team chart: a grey-blue that sits back on the navy court. */

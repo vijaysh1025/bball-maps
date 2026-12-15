@@ -52,7 +52,7 @@ fun GameCourt(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val lineColor = colors.onSurfaceVariant.copy(alpha = 0.55f)
+    val lineColor = CourtLine
     val ringColor = colors.onSurface
 
     // 0 = not on the floor, 1 = landed. Snapshot map so the Canvas redraws as entries appear.
