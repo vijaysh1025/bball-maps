@@ -19,6 +19,12 @@ sessions on this repo follow developer.android.com best practices for the Androi
 | `android-cli` | Using Google's `android` CLI for builds, devices and skills |
 | `android-profiler` | Recording and analysing CPU, memory and frame traces |
 
+Also included, not from android/skills:
+
+| Skill | When it applies here |
+| --- | --- |
+| `android-clean-architecture` | Module layout, domain/data/presentation layers, UseCases and Repositories in `mobile/` (added by Vijay) |
+
 Left out because they don't fit this app today: camera, cars, on-device AI, identity, ink,
 XML-to-Compose and iOS-to-Android migration, media cast, Navigation 3, Play billing/engage,
 Glance widgets, TV, Wear and XR.
