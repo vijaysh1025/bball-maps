@@ -26,7 +26,7 @@ data class AskUiState(
  * "Ask the chart", from any screen. An answer that opens a screen is sent on [navigation] and
  * closes the sheet; any other answer stays on the sheet.
  */
-class AskViewModel(private val ask: AskUseCase) : ViewModel() {
+class AskViewModel(private val askUseCase: AskUseCase) : ViewModel() {
     private val _state = MutableStateFlow(AskUiState())
     val state: StateFlow<AskUiState> = _state.asStateFlow()
 
@@ -42,7 +42,7 @@ class AskViewModel(private val ask: AskUseCase) : ViewModel() {
     fun ask(question: String, context: String, gameId: String?) {
         _state.update { it.copy(sheet = AskSheetState(loading = true, question = question)) }
         viewModelScope.launch {
-            val sheet = when (val r = ask(question, context, gameId)) {
+            val sheet = when (val r = askUseCase(question, context, gameId)) {
                 is AppResult.Failure -> AskSheetState(question = question, error = r.error.message)
                 is AppResult.Success -> when (val outcome = r.value) {
                     is AskOutcome.ShowAnswer -> AskSheetState(question = question, answer = outcome.answer)
