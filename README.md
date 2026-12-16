@@ -6,7 +6,7 @@ API into Postgres once, and serves them through GraphQL. A Kotlin Multiplatform
 
 ```
 backend/   Ktor + graphql-kotlin server, ESPN ingest, Postgres (Flyway migrations)
-mobile/    KMP app: composeApp (Android now; iOS once Xcode is installed)
+mobile/    KMP app in clean-architecture layers (Android now; iOS once Xcode is installed): see mobile/README.md
 schema/    schema.graphqls exported from the server; the app's Apollo codegen reads it
 ```
 
@@ -88,4 +88,5 @@ The emulator reaches the backend at `http://10.0.2.2:8080`. The iOS target uses
 
 ```bash
 ./gradlew :backend:test
+./gradlew :mobile:domain:jvmTest   # app business rules, no emulator needed
 ```
