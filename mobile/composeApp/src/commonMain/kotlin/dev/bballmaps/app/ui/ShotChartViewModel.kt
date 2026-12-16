@@ -39,8 +39,10 @@ class ShotChartViewModel(
     private val target: ChartTarget,
     private val season: Int,
     private val api: Api,
+    initialFilter: ChartFilter = ChartFilter(),
+    initialView: ChartView = ChartView.DOTS,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(ChartUiState())
+    private val _state = MutableStateFlow(ChartUiState(filter = initialFilter, view = initialView))
     val state: StateFlow<ChartUiState> = _state.asStateFlow()
     private var job: Job? = null
 

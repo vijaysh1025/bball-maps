@@ -78,12 +78,13 @@ class Ingest(private val espn: EspnClient) {
             upsertGame(c, detail.game)
             detail.players.forEach { upsertPlayer(c, it, overwriteTeam = false) }
             detail.shots.forEach { insertShot(c, it) }
+            detail.plays.forEach { insertPlay(c, it) }
             c.exec("update games set ingested_at = now() where id = ?", listOf(eventId))
         }
         return detail.shots.size
     }
 
-    /** Re-parse every archived summary, e.g. after changing zones or the coordinate offset. */
+    /** Re-parse every archived summary, e.g. after changing zones or the coordinate offset, or to fill plays. */
     fun reprocessArchive(): Int {
         val dir = File(Config.rawDir, "summary")
         val files = dir.listFiles { f -> f.name.endsWith(".json.gz") }.orEmpty()
@@ -93,7 +94,10 @@ class Ingest(private val espn: EspnClient) {
             val detail = Normalizer.summary(id, espn.parse(text)) ?: continue
             Db.tx { c ->
                 c.exec("delete from shots where game_id = ?", listOf(id))
+                c.exec("delete from plays where game_id = ?", listOf(id))
+                detail.players.forEach { upsertPlayer(c, it, overwriteTeam = false) }
                 detail.shots.forEach { insertShot(c, it) }
+                detail.plays.forEach { insertPlay(c, it) }
             }
         }
         return files.size
@@ -169,5 +173,16 @@ class Ingest(private val espn: EspnClient) {
         listOf(s.id, s.gameId, s.season, s.seasonType, s.gameDate, s.teamId, s.opponentId, s.isHome, s.shooterId,
             s.assisterId, s.period, s.clock, s.x.toFloat(), s.y.toFloat(), s.distanceFt, s.made, s.pointsAttempted,
             s.points, s.shotType, s.zone),
+    )
+
+    private fun insertPlay(c: Connection, p: PlayRow) = c.exec(
+        """
+        insert into plays (id, game_id, seq, period, clock, team_id, athlete_id, type, text, scoring_play,
+          score_value, shooting_play, points_attempted, home_score, away_score)
+        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        on conflict (id) do nothing
+        """.trimIndent(),
+        listOf(p.id, p.gameId, p.seq, p.period, p.clock, p.teamId, p.athleteId, p.type, p.text, p.scoringPlay,
+            p.scoreValue, p.shootingPlay, p.pointsAttempted, p.homeScore, p.awayScore),
     )
 }

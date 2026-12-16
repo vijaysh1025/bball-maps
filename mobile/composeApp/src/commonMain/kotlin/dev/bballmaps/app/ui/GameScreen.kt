@@ -1,0 +1,306 @@
+package dev.bballmaps.app.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bballmaps.app.data.Api
+import dev.bballmaps.app.data.zoneLabel
+import dev.bballmaps.app.graphql.GameQuery
+import dev.bballmaps.app.graphql.fragment.GameAnswerFields
+import dev.bballmaps.app.graphql.type.HomeAway
+
+private val AwayColor = AwayTeam
+private val HomeColor = HomeTeam
+
+private sealed interface ListRow {
+    val key: String
+    data class Period(val period: Int) : ListRow { override val key = "period-$period" }
+    data class PlayRow(val play: GameQuery.Play, val index: Int) : ListRow { override val key = play.id }
+}
+
+private fun periodLabel(p: Int) = if (p > 4) "OT${p - 4}" else "Q$p"
+
+/** An answer from the Ask sheet to show on this screen. [id] changes for every new answer. */
+data class PendingGameAnswer(val id: Int, val question: String, val answer: GameAnswerFields)
+
+@Composable
+fun GameScreen(
+    api: Api,
+    gameId: String,
+    pending: PendingGameAnswer?,
+    onBack: () -> Unit,
+    onContext: (String) -> Unit,
+) {
+    val vm = viewModel(key = "game-$gameId") { GameViewModel(gameId, api) }
+    val state by vm.state.collectAsState()
+    LaunchedEffect(pending?.id) { pending?.let { vm.applyAnswer(it.question, it.answer) } }
+    val game = state.game
+    val homeId = game?.gameFields?.homeTeam?.teamFields?.id
+    val awayAbbr = game?.gameFields?.awayTeam?.teamFields?.abbreviation ?: "AWAY"
+    val homeAbbr = game?.gameFields?.homeTeam?.teamFields?.abbreviation ?: "HOME"
+    fun teamColor(teamId: String?) = if (teamId == homeId) HomeColor else AwayColor
+
+    val plays = state.visiblePlays
+    val rows = remember(plays) {
+        buildList {
+            var period = -1
+            plays.forEachIndexed { i, p ->
+                if (p.period != period) { period = p.period; add(ListRow.Period(period)) }
+                add(ListRow.PlayRow(p, i))
+            }
+        }
+    }
+    val shots = remember(plays, homeId) {
+        plays.mapNotNull { p -> p.shot?.let { CourtShot(p.id, it.x.toFloat(), it.y.toFloat(), it.made, teamColor(p.teamId)) } }
+    }
+    // shotsBefore[i] = how many shots are in plays[0..i]
+    val shotsThrough = remember(plays) {
+        var n = 0
+        IntArray(plays.size) { i -> if (plays[i].shot != null) n++; n }
+    }
+
+    val listState = rememberLazyListState()
+    val currentRows by rememberUpdatedState(rows)
+    // The court shows every shot up to the last play on screen, so scrolling down plays the game forward.
+    val cursor by remember {
+        derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            (last downTo 0).firstNotNullOfOrNull { (currentRows.getOrNull(it) as? ListRow.PlayRow)?.index } ?: -1
+        }
+    }
+    val revealed = if (cursor < 0) 0 else shotsThrough.getOrElse(cursor) { shots.size }
+    val cursorPlay = plays.getOrNull(cursor)
+
+    // tell the Ask sheet what is on screen, so "this game" and follow-ups work
+    LaunchedEffect(state.game != null, state.filter, state.highlightIds) {
+        val g = state.game?.gameFields ?: return@LaunchedEffect
+        onContext(
+            "Game $gameId, ${g.date}: $awayAbbr ${g.awayScore ?: ""} @ $homeAbbr ${g.homeScore ?: ""}" +
+                (vm.describe()?.let { ". Screen: $it" } ?: ""),
+        )
+    }
+
+    LaunchedEffect(state.scrollRequest, rows.isNotEmpty()) {
+        val id = state.scrollToId ?: return@LaunchedEffect
+        if (rows.isEmpty()) return@LaunchedEffect
+        val idx = rows.indexOfFirst { it.key == id }
+        if (idx >= 0) {
+            // land the play in the lower part of the list so it is the newest shot on the court
+            listState.animateScrollToItem((idx - 4).coerceAtLeast(0))
+        } else if (rows.isNotEmpty()) {
+            listState.animateScrollToItem(rows.size - 1)
+        }
+    }
+
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("‹ Back", fontSize = 16.sp) }
+            Spacer(Modifier.weight(1f))
+            game?.let { Text(it.gameFields.date, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Scoreboard(awayAbbr, homeAbbr, game, cursorPlay)
+        Spacer(Modifier.height(8.dp))
+
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            GameCourt(
+                shots = shots,
+                revealed = revealed,
+                highlightIds = state.highlightIds,
+                selectedId = state.selectedId,
+                onTap = { vm.select(it, scroll = true) },
+            )
+            if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+
+        when {
+            state.error != null -> Column(Modifier.padding(16.dp)) {
+                Text(state.error!!, color = MaterialTheme.colorScheme.error)
+                Button(onClick = vm::retry) { Text("Retry") }
+            }
+            game != null -> {
+                AnswerCard(state.ask, vm::clearAnswer)
+                GameFilterControls(state, awayAbbr, homeAbbr, vm::setFilter)
+                if (game.plays.isEmpty()) {
+                    Text(
+                        "No play-by-play stored for this game yet. Run `ingest reprocess` on the backend.",
+                        Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (plays.isEmpty()) {
+                    Text("No plays match these filters.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState) {
+                    items(rows, key = { it.key }) { row ->
+                        when (row) {
+                            is ListRow.Period -> PeriodHeader(row.period)
+                            is ListRow.PlayRow -> PlayItem(
+                                play = row.play,
+                                color = teamColor(row.play.teamId),
+                                abbr = if (row.play.teamId == homeId) homeAbbr else awayAbbr,
+                                highlighted = row.play.id in state.highlightIds,
+                                selected = row.play.id == state.selectedId,
+                                onClick = { vm.select(if (state.selectedId == row.play.id) null else row.play.id) },
+                            )
+                        }
+                    }
+                    item { Spacer(Modifier.height(24.dp)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Scoreboard(awayAbbr: String, homeAbbr: String, game: GameQuery.Game?, at: GameQuery.Play?) {
+    val away = at?.awayScore ?: 0
+    val home = at?.homeScore ?: 0
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        TeamScore(awayAbbr, away, AwayColor)
+        Text(" – ", fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TeamScore(homeAbbr, home, HomeColor)
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(at?.let { "${periodLabel(it.period)} ${it.clock}" } ?: "Tip-off", fontWeight = FontWeight.SemiBold)
+            game?.gameFields?.let { g ->
+                Text("Final ${g.awayScore ?: "–"}–${g.homeScore ?: "–"}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeamScore(abbr: String, score: Int, color: Color) {
+    Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+    Spacer(Modifier.width(6.dp))
+    Text("$abbr $score", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+}
+
+/** The last Ask answer applied to this game, with a way to clear its filters and highlights. */
+@Composable
+private fun AnswerCard(ask: AskState, onClear: () -> Unit) {
+    AnimatedVisibility(ask.answer != null) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer).padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("“${ask.question}”", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ask.answer ?: "", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+            TextButton(onClick = onClear) { Text("Clear") }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+}
+
+@Composable
+private fun PeriodHeader(period: Int) {
+    Text(
+        if (period > 4) "Overtime ${period - 4}" else "Quarter $period",
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 8.dp),
+        fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun PlayItem(
+    play: GameQuery.Play,
+    color: Color,
+    abbr: String,
+    highlighted: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg by animateColorAsState(
+        when {
+            selected -> MaterialTheme.colorScheme.secondaryContainer
+            highlighted -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+            else -> Color.Transparent
+        },
+    )
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().background(bg).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(play.clock, Modifier.width(44.dp), fontSize = 12.sp, color = muted)
+        Box(Modifier.size(width = 3.dp, height = 28.dp).clip(RoundedCornerShape(2.dp)).background(if (play.teamId == null) Color.Transparent else color))
+        Spacer(Modifier.width(8.dp))
+        ShotMark(play, color)
+        Column(Modifier.weight(1f)) {
+            Text(
+                play.text,
+                fontSize = 14.sp,
+                fontWeight = if (play.scoringPlay) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            play.shot?.let { s ->
+                Text(
+                    listOfNotNull(abbr, zoneLabel(s.zone.rawValue), s.distanceFt?.let { "$it ft" }).joinToString(" · "),
+                    fontSize = 11.sp, color = muted,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text("${play.awayScore}–${play.homeScore}", fontSize = 12.sp, color = if (play.scoringPlay) MaterialTheme.colorScheme.onSurface else muted)
+    }
+}
+
+/** Same marks as the court: a filled dot for a make, a ring for a miss. Free throws get a small one. */
+@Composable
+private fun ShotMark(play: GameQuery.Play, color: Color) {
+    val size = if (play.pointsAttempted == 1) 7.dp else 10.dp
+    Box(Modifier.width(18.dp), contentAlignment = Alignment.CenterStart) {
+        if (play.shootingPlay) {
+            if (play.scoringPlay) Box(Modifier.size(size).clip(CircleShape).background(color))
+            else Box(Modifier.size(size).border(2.dp, color, CircleShape))
+        }
+    }
+}

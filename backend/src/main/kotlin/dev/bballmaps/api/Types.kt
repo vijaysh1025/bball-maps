@@ -102,3 +102,45 @@ data class ShotChart(
     val leagueBaseline: List<ZoneSplit>,
     val games: Int,
 )
+
+@GraphQLDescription("One finished game. `plays` is the full play-by-play in order.")
+data class Game(
+    val id: ID,
+    @GraphQLDescription("US Eastern date the game was played, yyyy-mm-dd")
+    val date: String,
+    val season: Int,
+    val seasonType: SeasonType,
+    val homeScore: Int?,
+    val awayScore: Int?,
+    @GraphQLIgnore val homeTeamId: String,
+    @GraphQLIgnore val awayTeamId: String,
+) {
+    fun homeTeam(): Team? = Repo.team(homeTeamId)
+    fun awayTeam(): Team? = Repo.team(awayTeamId)
+
+    @GraphQLDescription("Every play in order. Empty for games ingested before plays were stored: run `ingest reprocess`.")
+    fun plays(): List<Play> = Repo.plays(id.value)
+}
+
+data class Play(
+    val id: ID,
+    @GraphQLDescription("Order within the game; increases with every play")
+    val sequence: Int,
+    val period: Int,
+    val clock: String,
+    val teamId: ID?,
+    @GraphQLDescription("First participant: the shooter, rebounder, fouler and so on")
+    val athleteId: ID?,
+    val athleteName: String?,
+    val type: String,
+    val text: String,
+    val scoringPlay: Boolean,
+    val scoreValue: Int,
+    val shootingPlay: Boolean,
+    @GraphQLDescription("1 for a free throw, 2 or 3 for a field goal, 0 otherwise")
+    val pointsAttempted: Int,
+    val homeScore: Int,
+    val awayScore: Int,
+    @GraphQLDescription("Location of a field-goal attempt; null for every other play")
+    val shot: Shot?,
+)

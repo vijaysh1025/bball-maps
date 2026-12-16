@@ -142,6 +142,80 @@ object Repo {
         ) { it.getString(1) }
     }
 
+    fun game(id: String): Game? = Db.use { c ->
+        c.query("select * from games where id = ?", listOf(id)) { gameOf(it) }.firstOrNull()
+    }
+
+    /** Finished games with shots, newest first, for a team, a player, or the whole league. */
+    fun games(season: Int, teamId: String?, playerId: String?, first: Int): List<Game> = Db.use { c ->
+        val (cond, extra) = when {
+            playerId != null -> "g.id in (select game_id from shots where shooter_id = ?)" to listOf(playerId)
+            teamId != null -> "(g.home_team_id = ? or g.away_team_id = ?)" to listOf(teamId, teamId)
+            else -> "true" to emptyList()
+        }
+        val params = listOf<Any?>(season) + extra + first
+        c.query(
+            """
+            select g.* from games g
+            where g.season = ? and g.ingested_at is not null and $cond
+            order by g.start_time desc limit ?
+            """.trimIndent(),
+            params,
+        ) { gameOf(it) }
+    }
+
+    fun plays(gameId: String): List<Play> = Db.use { c ->
+        val shots = c.query(
+            """
+            select s.*, p.full_name as shooter_name, o.abbreviation as opp
+            from shots s
+            left join players p on p.id = s.shooter_id
+            left join teams o on o.id = s.opponent_id
+            where s.game_id = ?
+            """.trimIndent(),
+            listOf(gameId),
+        ) { shotOf(it) }.associateBy { it.id.value }
+        c.query(
+            """
+            select pl.*, p.full_name as athlete_name from plays pl
+            left join players p on p.id = pl.athlete_id
+            where pl.game_id = ? order by pl.seq
+            """.trimIndent(),
+            listOf(gameId),
+        ) { r ->
+            val id = r.getString("id")
+            Play(
+                id = ID(id),
+                sequence = r.getInt("seq"),
+                period = r.getInt("period"),
+                clock = r.getString("clock"),
+                teamId = r.getString("team_id")?.let(::ID),
+                athleteId = r.getString("athlete_id")?.let(::ID),
+                athleteName = r.getString("athlete_name"),
+                type = r.getString("type"),
+                text = r.getString("text"),
+                scoringPlay = r.getBoolean("scoring_play"),
+                scoreValue = r.getInt("score_value"),
+                shootingPlay = r.getBoolean("shooting_play"),
+                pointsAttempted = r.getInt("points_attempted"),
+                homeScore = r.getInt("home_score"),
+                awayScore = r.getInt("away_score"),
+                shot = shots[id],
+            )
+        }
+    }
+
+    private fun gameOf(r: ResultSet) = Game(
+        id = ID(r.getString("id")),
+        date = r.getDate("game_date").toLocalDate().toString(),
+        season = r.getInt("season"),
+        seasonType = SeasonType.of(r.getInt("season_type")),
+        homeScore = r.intOrNull("home_score"),
+        awayScore = r.intOrNull("away_score"),
+        homeTeamId = r.getString("home_team_id"),
+        awayTeamId = r.getString("away_team_id"),
+    )
+
     private fun totals(shots: List<Shot>): ShotTotals {
         val a = shots.size
         val m = shots.count { it.made }

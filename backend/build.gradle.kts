@@ -35,6 +35,7 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql:11.8.2")
     implementation("com.github.ben-manes.caffeine:caffeine:3.2.0")
     implementation("ch.qos.logback:logback-classic:1.5.18")
+    implementation("com.anthropic:anthropic-java:3.19.0")
 
     testImplementation(kotlin("test"))
 }

@@ -71,6 +71,30 @@ class NormalizerTest {
     }
 
     @Test
+    fun `keeps every play in order with scores, including free throws`() {
+        val d = Normalizer.summary("g1", summary("""[
+          {"id": "j", "sequenceNumber": "4", "type": {"text": "Jumpball"}, "text": "Jump ball", "awayScore": 0, "homeScore": 0,
+           "period": {"number": 1}, "clock": {"displayValue": "12:00"}, "team": {"id": "1"},
+           "participants": [{"athlete": {"id": "p3"}}]},
+          {"id": "ft", "sequenceNumber": "9", "shootingPlay": true, "scoringPlay": true, "scoreValue": 1, "pointsAttempted": 1,
+           "type": {"text": "Free Throw - 1 of 2"}, "text": "p3 makes free throw 1 of 2", "awayScore": 0, "homeScore": 1,
+           "period": {"number": 1}, "clock": {"displayValue": "11:02"}, "team": {"id": "1"},
+           "participants": [{"athlete": {"id": "p3"}}]},
+          {"id": "to", "type": {"text": "Bad Pass\nTurnover"}, "text": "p1 bad pass", "period": {"number": 1},
+           "clock": {"displayValue": "10:40"}, "team": {"id": "2"}, "participants": [{"athlete": {"id": "p1"}}]}
+        ]"""))!!
+        assertEquals(listOf("j", "ft", "to"), d.plays.map { it.id })
+        assertEquals(listOf(4, 9, 10), d.plays.map { it.seq })
+        val ft = d.plays[1]
+        assertEquals(1, ft.homeScore)
+        assertEquals(1, ft.pointsAttempted)
+        assertEquals(true, ft.scoringPlay)
+        assertEquals("p3", ft.athleteId)
+        assertEquals("Bad Pass Turnover", d.plays[2].type)
+        assertEquals(0, d.shots.size)
+    }
+
+    @Test
     fun `zones`() {
         assertEquals(ShotZone.RESTRICTED_AREA, Court.zone(25.0, 6.0, 2))
         assertEquals(ShotZone.PAINT, Court.zone(20.0, 15.0, 2))
