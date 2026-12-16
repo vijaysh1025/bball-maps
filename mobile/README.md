@@ -24,7 +24,7 @@ core         → nothing
 
 - `domain` and `core` have no Android, Compose or GraphQL in them. They build for the JVM and iOS,
   so their tests run without an emulator: `./gradlew :mobile:domain:jvmTest`.
-- Apollo's generated types (`dev.bballmaps.data.graphql`) never leave `data`: repositories return
+- Apollo and its generated types stay internal to `data`; its one public entry point is `DataRepositories`, whose repositories return
   domain models wrapped in `AppResult`, and `AppError.message` is what the screens show.
 - ViewModels call use cases, never repositories or the network. Rules such as which plays a game
   filter keeps, what an Ask answer opens, and how a screen is described to Claude live in use cases.

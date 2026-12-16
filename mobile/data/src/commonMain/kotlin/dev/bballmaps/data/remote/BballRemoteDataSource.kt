@@ -20,9 +20,9 @@ import dev.bballmaps.data.graphql.fragment.GameFields
 import dev.bballmaps.data.graphql.type.ShotFilterInput
 
 /** A failed call, already turned into the [AppError] the app shows. */
-class RemoteException(val error: AppError) : Exception(error.message)
+internal class RemoteException(val error: AppError) : Exception(error.message)
 
-fun createApolloClient(baseUrl: String): ApolloClient = ApolloClient.Builder()
+internal fun createApolloClient(baseUrl: String): ApolloClient = ApolloClient.Builder()
     .serverUrl("$baseUrl/graphql")
     .normalizedCache(MemoryCacheFactory(maxSizeBytes = 20 * 1024 * 1024))
     .build()
@@ -31,7 +31,7 @@ fun createApolloClient(baseUrl: String): ApolloClient = ApolloClient.Builder()
  * The backend's GraphQL API. Returns Apollo's generated types, which never leave the data layer.
  * Results are cached in memory, so revisiting a screen is instant. Failures throw [RemoteException].
  */
-class BballRemoteDataSource(private val apollo: ApolloClient, private val baseUrl: String) {
+internal class BballRemoteDataSource(private val apollo: ApolloClient, private val baseUrl: String) {
 
     suspend fun teams(): TeamsQuery.Data =
         apollo.query(TeamsQuery()).fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrThrow()

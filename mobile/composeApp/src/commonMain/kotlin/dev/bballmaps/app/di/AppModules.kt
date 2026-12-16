@@ -1,12 +1,6 @@
 package dev.bballmaps.app.di
 
-import dev.bballmaps.data.defaultServerBaseUrl
-import dev.bballmaps.data.remote.BballRemoteDataSource
-import dev.bballmaps.data.remote.createApolloClient
-import dev.bballmaps.data.repository.AskRepositoryImpl
-import dev.bballmaps.data.repository.GameRepositoryImpl
-import dev.bballmaps.data.repository.LeagueRepositoryImpl
-import dev.bballmaps.data.repository.ShotChartRepositoryImpl
+import dev.bballmaps.data.DataRepositories
 import dev.bballmaps.domain.repository.AskRepository
 import dev.bballmaps.domain.repository.GameRepository
 import dev.bballmaps.domain.repository.LeagueRepository
@@ -36,12 +30,11 @@ import org.koin.mp.KoinPlatform
 // free of data, and data stays free of presentation.
 
 val dataModule = module {
-    single { createApolloClient(defaultServerBaseUrl) }
-    single { BballRemoteDataSource(get(), defaultServerBaseUrl) }
-    single<LeagueRepository> { LeagueRepositoryImpl(get()) }
-    single<ShotChartRepository> { ShotChartRepositoryImpl(get()) }
-    single<GameRepository> { GameRepositoryImpl(get()) }
-    single<AskRepository> { AskRepositoryImpl(get()) }
+    single { DataRepositories() }
+    single<LeagueRepository> { get<DataRepositories>().league }
+    single<ShotChartRepository> { get<DataRepositories>().shotChart }
+    single<GameRepository> { get<DataRepositories>().game }
+    single<AskRepository> { get<DataRepositories>().ask }
 }
 
 val domainModule = module {

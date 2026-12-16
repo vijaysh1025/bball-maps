@@ -41,7 +41,7 @@ import dev.bballmaps.domain.model.ZoneSplit
 
 // GraphQL (generated) -> domain. Enums map by name; a value the server added later maps to a safe default.
 
-fun TeamFields.toDomain() = Team(
+internal fun TeamFields.toDomain() = Team(
     id = id,
     abbreviation = abbreviation,
     displayName = displayName,
@@ -52,13 +52,13 @@ fun TeamFields.toDomain() = Team(
     conference = conference?.toDomain(),
 )
 
-fun GqlConference.toDomain(): Conference? = when (this) {
+internal fun GqlConference.toDomain(): Conference? = when (this) {
     GqlConference.EAST -> Conference.EAST
     GqlConference.WEST -> Conference.WEST
     else -> null
 }
 
-fun PlayerFields.toDomain() = Player(
+internal fun PlayerFields.toDomain() = Player(
     id = id,
     fullName = fullName,
     position = position,
@@ -67,17 +67,17 @@ fun PlayerFields.toDomain() = Player(
     team = team?.let { TeamRef(it.id, it.abbreviation, it.color) },
 )
 
-fun TopPlayersQuery.TopPlayer.toDomain() = PlayerVolume(player.playerFields.toDomain(), attempts, fgPct)
+internal fun TopPlayersQuery.TopPlayer.toDomain() = PlayerVolume(player.playerFields.toDomain(), attempts, fgPct)
 
-fun GqlShotZone.toDomain(): ShotZone = ShotZone.entries.firstOrNull { it.name == rawValue } ?: ShotZone.UNKNOWN
+internal fun GqlShotZone.toDomain(): ShotZone = ShotZone.entries.firstOrNull { it.name == rawValue } ?: ShotZone.UNKNOWN
 
-fun GqlHomeAway.toDomain(): HomeAway? = when (this) {
+internal fun GqlHomeAway.toDomain(): HomeAway? = when (this) {
     GqlHomeAway.HOME -> HomeAway.HOME
     GqlHomeAway.AWAY -> HomeAway.AWAY
     else -> null
 }
 
-fun ShotChartQuery.ShotChart.toDomain() = ShotChart(
+internal fun ShotChartQuery.ShotChart.toDomain() = ShotChart(
     games = games,
     totals = with(totals) { ShotTotals(attempts, makes, fgPct, threeAttempts, fg3Pct, efgPct, points) },
     zones = zones.map { ZoneSplit(it.zone.toDomain(), it.attempts, it.makes, it.fgPct) },
@@ -92,7 +92,7 @@ fun ShotChartQuery.ShotChart.toDomain() = ShotChart(
 )
 
 /** The chart request: regular season, the target's team or player, and the chips that are on. */
-fun shotFilterInput(target: ChartTarget, season: Int, f: ChartFilter) = ShotFilterInput(
+internal fun shotFilterInput(target: ChartTarget, season: Int, f: ChartFilter) = ShotFilterInput(
     season = season,
     seasonType = Optional.present(SeasonType.REGULAR),
     playerId = Optional.presentIfNotNull(target.id.takeIf { target.kind == TargetKind.PLAYER }),
@@ -102,7 +102,7 @@ fun shotFilterInput(target: ChartTarget, season: Int, f: ChartFilter) = ShotFilt
     lastNGames = Optional.presentIfNotNull(f.lastNGames),
 )
 
-fun GameFields.toDomain() = GameSummary(
+internal fun GameFields.toDomain() = GameSummary(
     id = id,
     date = date,
     homeScore = homeScore,
@@ -111,7 +111,7 @@ fun GameFields.toDomain() = GameSummary(
     awayTeam = awayTeam?.teamFields?.toDomain(),
 )
 
-fun GameQuery.Game.toDomain() = Game(
+internal fun GameQuery.Game.toDomain() = Game(
     summary = gameFields.toDomain(),
     plays = plays.map { p ->
         Play(
@@ -124,7 +124,7 @@ fun GameQuery.Game.toDomain() = Game(
     },
 )
 
-fun GameAnswerFields.toDomain() = GameAnswer(
+internal fun GameAnswerFields.toDomain() = GameAnswer(
     answer = answer,
     team = team?.toDomain(),
     playerId = playerId,
@@ -136,7 +136,7 @@ fun GameAnswerFields.toDomain() = GameAnswer(
     focusPlayId = focusPlayId,
 )
 
-fun AskQuery.Ask.toDomain() = AskReply(
+internal fun AskQuery.Ask.toDomain() = AskReply(
     answer = answer,
     screen = when (screen) {
         GqlAskScreen.TEAM -> AskScreen.TEAM

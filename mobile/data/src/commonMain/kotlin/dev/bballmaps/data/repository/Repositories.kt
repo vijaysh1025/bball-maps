@@ -32,7 +32,7 @@ internal suspend fun <T> remoteCall(block: suspend () -> T): AppResult<T> = try 
     AppResult.Failure(AppError.Server(e.message ?: "Something went wrong"))
 }
 
-class LeagueRepositoryImpl(private val remote: BballRemoteDataSource) : LeagueRepository {
+internal class LeagueRepositoryImpl(private val remote: BballRemoteDataSource) : LeagueRepository {
     override suspend fun getLeague(): AppResult<League> = remoteCall {
         val data = remote.teams()
         League(data.currentSeason, data.teams.map { it.teamFields.toDomain() })
@@ -48,13 +48,13 @@ class LeagueRepositoryImpl(private val remote: BballRemoteDataSource) : LeagueRe
     }
 }
 
-class ShotChartRepositoryImpl(private val remote: BballRemoteDataSource) : ShotChartRepository {
+internal class ShotChartRepositoryImpl(private val remote: BballRemoteDataSource) : ShotChartRepository {
     override suspend fun getShotChart(target: ChartTarget, season: Int, filter: ChartFilter): AppResult<ShotChart> = remoteCall {
         remote.shotChart(shotFilterInput(target, season, filter)).toDomain()
     }
 }
 
-class GameRepositoryImpl(private val remote: BballRemoteDataSource) : GameRepository {
+internal class GameRepositoryImpl(private val remote: BballRemoteDataSource) : GameRepository {
     override suspend fun getRecentGames(season: Int, teamId: String?, playerId: String?): AppResult<List<GameSummary>> = remoteCall {
         remote.games(season, teamId, playerId).map { it.toDomain() }
     }
@@ -62,7 +62,7 @@ class GameRepositoryImpl(private val remote: BballRemoteDataSource) : GameReposi
     override suspend fun getGame(id: String): AppResult<Game> = remoteCall { remote.game(id).toDomain() }
 }
 
-class AskRepositoryImpl(private val remote: BballRemoteDataSource) : AskRepository {
+internal class AskRepositoryImpl(private val remote: BballRemoteDataSource) : AskRepository {
     override suspend fun ask(question: String, context: String?, gameId: String?): AppResult<AskReply> = remoteCall {
         remote.ask(question, context, gameId).toDomain()
     }
