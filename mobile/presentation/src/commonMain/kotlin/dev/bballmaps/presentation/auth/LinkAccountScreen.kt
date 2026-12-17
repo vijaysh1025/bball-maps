@@ -47,6 +47,8 @@ import org.koin.compose.viewmodel.koinViewModel
 fun LinkAccountScreen(
     email: String,
     teams: List<Team>,
+    /** Loads the teams again when they couldn't be loaded at start-up. */
+    onRetryTeams: () -> Unit,
     onLinked: () -> Unit,
     onSignOut: () -> Unit,
     vm: LinkAccountViewModel = koinViewModel(),
@@ -84,6 +86,10 @@ fun LinkAccountScreen(
             team == null -> {
                 Choice(if (role == Role.COACH) "Coach" else "Player") { vm.setRole(null) }
                 SectionTitle("My team")
+                if (teams.isEmpty()) {
+                    Text("Couldn't load the teams.", color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = onRetryTeams) { Text("Retry") }
+                }
                 teams.sortedBy { it.displayName }.forEach { t ->
                     Row(
                         Modifier.fillMaxWidth().clickable { vm.setTeam(t) }.padding(vertical = 8.dp),

@@ -124,6 +124,7 @@ fun App() {
                             is Access.NeedsLink -> LinkAccountScreen(
                                 email = access.me.email,
                                 teams = league.league?.teams.orEmpty(),
+                                onRetryTeams = leagueVm::retry,
                                 onLinked = sessionVm::refresh,
                                 onSignOut = sessionVm::signOut,
                             )
@@ -194,7 +195,8 @@ fun App() {
                     }
 
                     val top = stack.last()
-                    if (top != Screen.Splash && (top != Screen.Home || inApp)) {
+                    // not on the assignments board, where it would cover Submit
+                    if (top != Screen.Splash && top !is Screen.Assignments && (top != Screen.Home || inApp)) {
                         Column(
                             Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
                             horizontalAlignment = Alignment.End,
