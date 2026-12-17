@@ -24,6 +24,7 @@ import dev.bballmaps.domain.usecase.RequestLinkUseCase
 import dev.bballmaps.domain.usecase.SaveAssignmentsUseCase
 import dev.bballmaps.domain.usecase.SignOutUseCase
 import dev.bballmaps.domain.usecase.SubmitPlanUseCase
+import dev.bballmaps.domain.usecase.SuggestAssignmentsUseCase
 import dev.bballmaps.domain.usecase.VerifyCodeUseCase
 import dev.bballmaps.domain.usecase.DescribeGameScreenUseCase
 import dev.bballmaps.domain.usecase.FilterPlaysUseCase
@@ -94,6 +95,7 @@ val domainModule = module {
     factory { GetCoachPlanUseCase(get()) }
     factory { SaveAssignmentsUseCase(get()) }
     factory { SubmitPlanUseCase(get()) }
+    factory { SuggestAssignmentsUseCase(get()) }
     factory { OpenPlayerPlanUseCase(get()) }
     factory { PeekPlayerPlanUseCase(get()) }
 }
@@ -108,7 +110,7 @@ val presentationModule = module {
     viewModelOf(::LinkAccountViewModel)
     viewModel { (teamId: String) -> CoachHomeViewModel(teamId, get(), get(), get()) }
     viewModel { (gameId: String) -> GamePrepViewModel(gameId, get(), get()) }
-    viewModel { (args: AssignmentsArgs) -> AssignmentsViewModel(args, get(), get(), get(), get()) }
+    viewModel { (args: AssignmentsArgs) -> AssignmentsViewModel(args, get(), get(), get(), get(), get()) }
     viewModel { (gameId: String) -> PlanMonitorViewModel(gameId, get()) }
     viewModel { (args: PlayerHomeArgs) -> PlayerHomeViewModel(args, get(), get(), get()) }
     viewModel { (gameId: String) -> PlayerPlanViewModel(gameId, get()) }

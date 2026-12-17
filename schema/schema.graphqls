@@ -237,6 +237,8 @@ type Query {
   "Link requests the signed-in user may decide: all for an admin, their team's players for a coach"
   pendingLinks: [AccountLink!]!
   player(id: ID!): Player
+  "A team's roster, most-used first, with recent starts and minutes. Default: last 10 games."
+  rotation(lastNGames: Int, teamId: ID!): [RotationPlayer!]!
   search(first: Int, query: String!): SearchResults!
   seasons: [Int!]!
   shotChart(filter: ShotFilterInput!): ShotChart!
@@ -246,6 +248,19 @@ type Query {
   topPlayers(first: Int, season: Int): [PlayerVolume!]!
   "A team's games that have not finished, soonest first. The first one is the next game."
   upcomingGames(first: Int, teamId: ID!): [Game!]!
+}
+
+"How a player has been used lately: starts, minutes and shots over the team's last games"
+type RotationPlayer {
+  "Games played in the window"
+  games: Int!
+  "Started at least half the games played; without box scores, the 5 highest-volume shooters"
+  isStarter: Boolean!
+  "Average minutes in the games played; null without box scores (run `ingest reprocess`)"
+  minutesPerGame: Float
+  player: Player!
+  shotsPerGame: Float!
+  starts: Int!
 }
 
 type SearchResults {

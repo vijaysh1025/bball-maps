@@ -62,6 +62,10 @@ class RootQuery : Query {
     fun upcomingGames(teamId: ID, first: Int? = null): List<Game> =
         Plans.upcomingGames(teamId.value, (first ?: 10).coerceIn(1, 50))
 
+    @GraphQLDescription("A team's roster, most-used first, with recent starts and minutes. Default: last 10 games.")
+    fun rotation(teamId: ID, lastNGames: Int? = null): List<RotationPlayer> =
+        Plans.rotation(teamId.value, (lastNGames ?: 10).coerceIn(1, 82))
+
     @GraphQLDescription("The coach's plan for a game (null until first saved). Coaches only.")
     fun gamePlan(gameId: ID, env: DataFetchingEnvironment): GamePlan? = Plans.coachPlan(env.principal(), gameId.value)
 

@@ -15,6 +15,7 @@ import dev.bballmaps.domain.model.CodeRequest
 import dev.bballmaps.domain.model.GamePlan
 import dev.bballmaps.domain.model.Me
 import dev.bballmaps.domain.model.Player
+import dev.bballmaps.domain.model.RotationPlayer
 import dev.bballmaps.domain.model.Role
 import dev.bballmaps.domain.model.ScheduledGame
 import dev.bballmaps.domain.model.ChartFilter
@@ -120,6 +121,9 @@ internal class PlanRepositoryImpl(private val remote: BballRemoteDataSource) : P
     override suspend fun game(gameId: String): AppResult<ScheduledGame> = remoteCall { remote.scheduledGame(gameId).toDomain() }
 
     override suspend fun roster(teamId: String): AppResult<List<Player>> = remoteCall { remote.roster(teamId).map { it.toDomain() } }
+
+    override suspend fun rotation(teamId: String): AppResult<List<RotationPlayer>> =
+        remoteCall { remote.rotation(teamId).map { it.toDomain() } }
 
     override suspend fun coachPlan(gameId: String): AppResult<GamePlan?> = remoteCall { remote.gamePlan(gameId)?.toDomain() }
 

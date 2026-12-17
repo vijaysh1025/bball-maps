@@ -1,6 +1,7 @@
 package dev.bballmaps.data.mapper
 
 import com.apollographql.apollo.api.Optional
+import dev.bballmaps.data.graphql.RotationQuery
 import dev.bballmaps.data.graphql.fragment.AssignmentFields
 import dev.bballmaps.data.graphql.fragment.LinkFields
 import dev.bballmaps.data.graphql.fragment.MeFields
@@ -21,6 +22,7 @@ import dev.bballmaps.domain.model.PlanStatus
 import dev.bballmaps.domain.model.PlanViewer
 import dev.bballmaps.domain.model.Position
 import dev.bballmaps.domain.model.Role
+import dev.bballmaps.domain.model.RotationPlayer
 import dev.bballmaps.domain.model.ScheduledGame
 
 internal fun GqlRole.toDomain(): Role = if (this == GqlRole.COACH) Role.COACH else Role.PLAYER
@@ -89,4 +91,13 @@ internal fun AssignmentDraft.toGql() = AssignmentInput(
     position = Optional.presentIfNotNull(position?.toGql()),
     primaryOpponentId = Optional.presentIfNotNull(primaryOpponentId),
     secondaryOpponentId = Optional.presentIfNotNull(secondaryOpponentId),
+)
+
+internal fun RotationQuery.Rotation.toDomain() = RotationPlayer(
+    player = player.playerFields.toDomain(),
+    games = games,
+    starts = starts,
+    minutesPerGame = minutesPerGame,
+    shotsPerGame = shotsPerGame,
+    isStarter = isStarter,
 )

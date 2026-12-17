@@ -98,6 +98,7 @@ class Ingest(private val espn: EspnClient) {
             detail.players.forEach { upsertPlayer(c, it, overwriteTeam = false) }
             detail.shots.forEach { insertShot(c, it) }
             detail.plays.forEach { insertPlay(c, it) }
+            detail.appearances.forEach { insertAppearance(c, it) }
             c.exec("update games set ingested_at = now() where id = ?", listOf(eventId))
         }
         return detail.shots.size
@@ -114,9 +115,11 @@ class Ingest(private val espn: EspnClient) {
             Db.tx { c ->
                 c.exec("delete from shots where game_id = ?", listOf(id))
                 c.exec("delete from plays where game_id = ?", listOf(id))
+                c.exec("delete from game_players where game_id = ?", listOf(id))
                 detail.players.forEach { upsertPlayer(c, it, overwriteTeam = false) }
                 detail.shots.forEach { insertShot(c, it) }
                 detail.plays.forEach { insertPlay(c, it) }
+                detail.appearances.forEach { insertAppearance(c, it) }
             }
         }
         return files.size
@@ -208,6 +211,14 @@ class Ingest(private val espn: EspnClient) {
         listOf(s.id, s.gameId, s.season, s.seasonType, s.gameDate, s.teamId, s.opponentId, s.isHome, s.shooterId,
             s.assisterId, s.period, s.clock, s.x.toFloat(), s.y.toFloat(), s.distanceFt, s.made, s.pointsAttempted,
             s.points, s.shotType, s.zone),
+    )
+
+    private fun insertAppearance(c: Connection, a: AppearanceRow) = c.exec(
+        """
+        insert into game_players (game_id, player_id, team_id, starter, minutes) values (?, ?, ?, ?, ?)
+        on conflict (game_id, player_id) do update set starter = excluded.starter, minutes = excluded.minutes
+        """.trimIndent(),
+        listOf(a.gameId, a.playerId, a.teamId, a.starter, a.minutes),
     )
 
     private fun insertPlay(c: Connection, p: PlayRow) = c.exec(

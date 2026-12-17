@@ -62,3 +62,14 @@ data class AssignmentDraft(
 ) {
     val isEmpty: Boolean get() = position == null && primaryOpponentId == null && secondaryOpponentId == null
 }
+
+/** How a player has been used over the team's last games. */
+data class RotationPlayer(
+    val player: Player,
+    val games: Int,
+    val starts: Int,
+    val minutesPerGame: Double?,
+    val shotsPerGame: Double,
+    /** A regular starter lately. */
+    val isStarter: Boolean,
+)

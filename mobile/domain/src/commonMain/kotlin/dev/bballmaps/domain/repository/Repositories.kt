@@ -16,6 +16,7 @@ import dev.bballmaps.domain.model.Me
 import dev.bballmaps.domain.model.Player
 import dev.bballmaps.domain.model.PlayerVolume
 import dev.bballmaps.domain.model.Role
+import dev.bballmaps.domain.model.RotationPlayer
 import dev.bballmaps.domain.model.ScheduledGame
 import dev.bballmaps.domain.model.SearchResults
 import dev.bballmaps.domain.model.ShotChart
@@ -65,6 +66,8 @@ interface PlanRepository {
     suspend fun upcomingGames(teamId: String): AppResult<List<ScheduledGame>>
     suspend fun game(gameId: String): AppResult<ScheduledGame>
     suspend fun roster(teamId: String): AppResult<List<Player>>
+    /** [teamId]'s roster, most-used first, with recent starts and minutes. */
+    suspend fun rotation(teamId: String): AppResult<List<RotationPlayer>>
     /** The coach's plan, or null before it is first saved. */
     suspend fun coachPlan(gameId: String): AppResult<GamePlan?>
     suspend fun saveAssignments(gameId: String, assignments: List<AssignmentDraft>): AppResult<GamePlan>

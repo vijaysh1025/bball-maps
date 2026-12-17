@@ -27,6 +27,7 @@ import dev.bballmaps.data.graphql.ScheduledGameQuery
 import dev.bballmaps.data.graphql.SignOutMutation
 import dev.bballmaps.data.graphql.SubmitPlanMutation
 import dev.bballmaps.data.graphql.UpcomingGamesQuery
+import dev.bballmaps.data.graphql.RotationQuery
 import dev.bballmaps.data.graphql.VerifyLoginCodeMutation
 import dev.bballmaps.data.graphql.GameQuery
 import dev.bballmaps.data.graphql.GamesQuery
@@ -141,6 +142,9 @@ internal class BballRemoteDataSource(
     suspend fun scheduledGame(id: String): ScheduledGameFields =
         apollo.query(ScheduledGameQuery(id)).fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrThrow().game?.scheduledGameFields
             ?: throw RemoteException(AppError.NotFound("Game not found"))
+
+    suspend fun rotation(teamId: String): List<RotationQuery.Rotation> =
+        apollo.query(RotationQuery(teamId)).fetchPolicy(FetchPolicy.NetworkFirst).execute().dataOrThrow().rotation
 
     suspend fun roster(teamId: String): List<PlayerFields> =
         apollo.query(RosterQuery(teamId)).fetchPolicy(FetchPolicy.CacheFirst).execute().dataOrThrow().team?.roster

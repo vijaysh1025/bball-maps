@@ -67,6 +67,19 @@ data class GamePlan(
     fun opponent(): Team? = Repo.team(opponentId)
 }
 
+@GraphQLDescription("How a player has been used lately: starts, minutes and shots over the team's last games")
+data class RotationPlayer(
+    val player: Player,
+    @GraphQLDescription("Games played in the window")
+    val games: Int,
+    val starts: Int,
+    @GraphQLDescription("Average minutes in the games played; null without box scores (run `ingest reprocess`)")
+    val minutesPerGame: Double?,
+    val shotsPerGame: Double,
+    @GraphQLDescription("Started at least half the games played; without box scores, the 5 highest-volume shooters")
+    val isStarter: Boolean,
+)
+
 /** Game plans: coaches write their team's, players read submitted ones and are counted as viewers. */
 object Plans {
     private data class Row(val id: Long, val status: PlanStatus, val submittedAt: OffsetDateTime?, val updatedAt: OffsetDateTime)
@@ -82,6 +95,53 @@ object Plans {
             """.trimIndent(),
             listOf(teamId, teamId, first),
         ) { Repo.gameOf(it) }
+    }
+
+    /**
+     * The current roster of [teamId], most-used first: by starts, then minutes, then shots, over the
+     * team's last [lastN] ingested games. Falls back to shot volume where box scores are missing.
+     */
+    fun rotation(teamId: String, lastN: Int): List<RotationPlayer> = Db.use { c ->
+        val recent = c.query(
+            """
+            select id from games where (home_team_id = ? or away_team_id = ?) and ingested_at is not null
+            order by start_time desc limit ?
+            """.trimIndent(),
+            listOf(teamId, teamId, lastN),
+        ) { it.getString(1) }
+        data class Use(val games: Int, val starts: Int, val minutes: Double?, val shots: Int)
+        val usage = c.query(
+            """
+            select p.id,
+              (select count(*) from game_players g where g.player_id = p.id and g.game_id = any(?)) as games,
+              (select count(*) from game_players g where g.player_id = p.id and g.game_id = any(?) and g.starter) as starts,
+              (select avg(g.minutes) from game_players g where g.player_id = p.id and g.game_id = any(?)) as minutes,
+              (select count(*) from shots s where s.shooter_id = p.id and s.game_id = any(?)) as shots,
+              (select count(distinct s.game_id) from shots s where s.shooter_id = p.id and s.game_id = any(?)) as shot_games
+            from players p where p.team_id = ?
+            """.trimIndent(),
+            listOf(recent, recent, recent, recent, recent, teamId),
+        ) { r ->
+            val games = r.getInt("games").takeIf { it > 0 } ?: r.getInt("shot_games")
+            r.getString("id") to Use(games, r.getInt("starts"), r.getObject("minutes")?.let { r.getDouble("minutes") }, r.getInt("shots"))
+        }.toMap()
+        val haveBoxScores = usage.values.any { it.starts > 0 }
+        val ranked = Repo.playersByTeam(teamId)
+            .map { it to (usage[it.id.value] ?: Use(0, 0, null, 0)) }
+            .sortedWith(compareByDescending<Pair<Player, Use>> { it.second.starts }
+                .thenByDescending { it.second.minutes ?: 0.0 }
+                .thenByDescending { it.second.shots }
+                .thenBy { it.first.fullName })
+        ranked.mapIndexed { i, (player, u) ->
+            RotationPlayer(
+                player = player,
+                games = u.games,
+                starts = u.starts,
+                minutesPerGame = u.minutes,
+                shotsPerGame = if (u.games == 0) 0.0 else u.shots.toDouble() / u.games,
+                isStarter = if (haveBoxScores) u.games > 0 && u.starts * 2 >= u.games && i < 5 else i < 5 && u.shots > 0,
+            )
+        }
     }
 
     fun coachPlan(p: Principal, gameId: String): GamePlan? {

@@ -23,6 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,9 +62,17 @@ fun AssignmentsScreen(args: AssignmentsArgs, opponentName: String, onBack: () ->
             else -> {
                 LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { Summary(state.drafts, state.theirs) }
-                    items(state.ours, key = { it.id }) { p ->
-                        val d = state.drafts.firstOrNull { it.playerId == p.id } ?: AssignmentDraft(p.id)
-                        AssignmentRow(p, d, state, vm)
+                    item { BoardActions(state, vm) }
+                    val groups = if (state.ourStarters.isEmpty()) listOf(null to state.ours)
+                    else state.ours.partition { it.id in state.ourStarters }.let { (s, b) -> listOf("Starters" to s, "Bench" to b) }
+                    groups.forEach { (title, players) ->
+                        if (title != null && players.isNotEmpty()) item(key = "h-$title") {
+                            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+                        }
+                        items(players, key = { it.id }) { p ->
+                            val d = state.drafts.firstOrNull { it.playerId == p.id } ?: AssignmentDraft(p.id)
+                            AssignmentRow(p, d, state, vm)
+                        }
                     }
                     item { Spacer(Modifier.height(8.dp)) }
                 }
@@ -99,10 +108,33 @@ private fun Summary(drafts: List<AssignmentDraft>, theirs: List<Player>) {
 }
 
 @Composable
+private fun BoardActions(state: AssignmentsUiState, vm: AssignmentsViewModel) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (state.suggestion != null) {
+            TextButton(onClick = vm::applySuggestion, enabled = !state.prefilled) { Text("Pre-fill from rotation") }
+        }
+        TextButton(onClick = vm::clearAll, enabled = state.drafts.any { !it.isEmpty }) { Text("Clear all") }
+    }
+}
+
+private fun roleTag(id: String, starters: Set<String>) = when {
+    starters.isEmpty() -> null
+    id in starters -> "Starter"
+    else -> "Bench"
+}
+
+@Composable
 private fun AssignmentRow(p: Player, d: AssignmentDraft, state: AssignmentsUiState, vm: AssignmentsViewModel) {
-    val opponents = listOf<Pair<String?, String>>(null to "None") + state.theirs.map { it.id to listOfNotNull(it.fullName, it.position).joinToString(" · ") }
+    val opponents = listOf<Pair<String?, String>>(null to "None") +
+        state.theirs.map { it.id to listOfNotNull(it.fullName, it.position, roleTag(it.id, state.theirStarters)).joinToString(" · ") }
     Panel {
         PlayerRow(p) {
+            roleTag(p.id, state.ourStarters)?.let { tag ->
+                Text(
+                    tag, fontSize = 11.sp,
+                    color = if (tag == "Starter") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (!d.isEmpty) TextButton(onClick = { vm.clear(p.id) }) { Text("Clear") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

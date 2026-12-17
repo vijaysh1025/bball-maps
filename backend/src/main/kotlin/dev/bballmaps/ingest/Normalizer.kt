@@ -53,11 +53,15 @@ data class PlayRow(
     val shootingPlay: Boolean, val pointsAttempted: Int, val homeScore: Int, val awayScore: Int,
 )
 
+/** One player's line in a game's box score. [minutes] is null when ESPN doesn't give it. */
+data class AppearanceRow(val gameId: String, val playerId: String, val teamId: String, val starter: Boolean, val minutes: Int?)
+
 data class GameDetail(
     val game: GameRow,
     val players: List<PlayerRow>,
     val shots: List<ShotRow>,
     val plays: List<PlayRow> = emptyList(),
+    val appearances: List<AppearanceRow> = emptyList(),
 )
 
 object Normalizer {
@@ -168,11 +172,28 @@ object Normalizer {
             }
         }.distinctBy { it.id }
 
+        val appearances = summary.obj("boxscore").arr("players").flatMap { teamBlock ->
+            val teamId = teamBlock.obj("team").str("id") ?: return@flatMap emptyList()
+            teamBlock.arr("statistics").flatMap { group ->
+                // the minutes column: by key ("minutes") or by label ("MIN")
+                val keys = group.arr("keys").map { (it as? JsonPrimitive)?.content }
+                val labels = group.arr("labels").map { (it as? JsonPrimitive)?.content }
+                val minIdx = keys.indexOf("minutes").takeIf { it >= 0 } ?: labels.indexOf("MIN")
+                group.arr("athletes").mapNotNull { a ->
+                    val id = a.obj("athlete").str("id") ?: return@mapNotNull null
+                    if (a.bool("didNotPlay") == true) return@mapNotNull null
+                    val stats = a.arr("stats")
+                    val minutes = if (minIdx >= 0) (stats.getOrNull(minIdx) as? JsonPrimitive)?.content?.substringBefore(':')?.toIntOrNull() else null
+                    AppearanceRow(game.id, id, teamId, starter = a.bool("starter") == true, minutes = minutes)
+                }
+            }
+        }.distinctBy { it.playerId }
+
         val rawPlays = summary.arr("plays")
         val shots = rawPlays.mapNotNull { p -> shot(p, game) }
         var last = 0
         val plays = rawPlays.mapNotNull { p -> play(p, game.id, last + 1)?.also { last = it.seq } }
-        return GameDetail(game, players, shots, plays)
+        return GameDetail(game, players, shots, plays, appearances)
     }
 
     /** One play-by-play row. `nextSeq` stands in when ESPN leaves out sequenceNumber. */

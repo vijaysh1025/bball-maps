@@ -281,6 +281,19 @@ query ScheduledGame($id: ID!) {
   }
 }
 
+query Rotation($teamId: ID!) {
+  rotation(teamId: $teamId) {
+    games
+    starts
+    minutesPerGame
+    shotsPerGame
+    isStarter
+    player {
+      ...PlayerFields
+    }
+  }
+}
+
 query Roster($teamId: ID!) {
   team(id: $teamId) {
     roster {

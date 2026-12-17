@@ -112,4 +112,33 @@ class NormalizerTest {
         val coaches = Normalizer.coaches(roster, "5")
         assertEquals(listOf(dev.bballmaps.ingest.CoachRow("c9", "Joe Coach", "5")), coaches)
     }
+
+    @Test
+    fun `reads starters and minutes from the box score`() {
+        val json = Json.parseToJsonElement(
+            """
+            {
+              "header": {"season": {"year": 2027, "type": 2}, "competitions": [{"date": "2026-12-09T00:00Z",
+                "status": {"type": {"name": "STATUS_FINAL"}},
+                "competitors": [{"homeAway": "home", "id": "1"}, {"homeAway": "away", "id": "2"}]}]},
+              "boxscore": {"players": [{"team": {"id": "2"}, "statistics": [{
+                "keys": ["minutes", "points"],
+                "athletes": [
+                  {"starter": true, "athlete": {"id": "p1", "displayName": "One"}, "stats": ["34", "20"]},
+                  {"starter": false, "athlete": {"id": "p2", "displayName": "Two"}, "stats": ["12", "4"]},
+                  {"starter": false, "didNotPlay": true, "athlete": {"id": "p3", "displayName": "Three"}, "stats": []}
+                ]}]}]},
+              "plays": []
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val apps = Normalizer.summary("401", json)!!.appearances
+        assertEquals(
+            listOf(
+                dev.bballmaps.ingest.AppearanceRow("401", "p1", "2", true, 34),
+                dev.bballmaps.ingest.AppearanceRow("401", "p2", "2", false, 12),
+            ),
+            apps,
+        )
+    }
 }
