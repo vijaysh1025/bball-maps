@@ -87,19 +87,25 @@ internal fun ShotChartQuery.ShotChart.toDomain() = ShotChart(
             id = it.id, x = it.x, y = it.y, made = it.made, pointsAttempted = it.pointsAttempted,
             zone = it.zone.toDomain(), period = it.period, clock = it.clock, shotType = it.shotType,
             distanceFt = it.distanceFt, gameDate = it.gameDate, opponent = it.opponent, shooterName = it.shooterName,
+            assisterName = it.assisterName,
         )
     },
 )
 
-/** The chart request: regular season, the target's team or player, and the chips that are on. */
+/**
+ * The chart request: regular season, the target's team or player, and the chips that are on. On a
+ * team chart a player filter keeps the team and narrows to that player's shots.
+ */
 internal fun shotFilterInput(target: ChartTarget, season: Int, f: ChartFilter) = ShotFilterInput(
     season = season,
     seasonType = Optional.present(SeasonType.REGULAR),
-    playerId = Optional.presentIfNotNull(target.id.takeIf { target.kind == TargetKind.PLAYER }),
+    playerId = Optional.presentIfNotNull(if (target.kind == TargetKind.PLAYER) target.id else f.playerId),
     teamId = Optional.presentIfNotNull(target.id.takeIf { target.kind == TargetKind.TEAM }),
     made = Optional.presentIfNotNull(f.made),
     periods = Optional.presentIfNotNull(f.periods),
     lastNGames = Optional.presentIfNotNull(f.lastNGames),
+    zones = Optional.presentIfNotNull(f.zones.takeIf { it.isNotEmpty() }?.map { GqlShotZone.safeValueOf(it.name) }),
+    assisted = Optional.presentIfNotNull(f.assisted),
 )
 
 internal fun GameFields.toDomain() = GameSummary(

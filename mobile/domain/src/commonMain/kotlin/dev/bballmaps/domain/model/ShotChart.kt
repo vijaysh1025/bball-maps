@@ -34,11 +34,19 @@ enum class ShotZone(val label: String) {
 
 enum class ChartView { DOTS, ZONES }
 
-/** The filters on a season chart. [period] 5 means any overtime. */
+/**
+ * The filters on a season chart. [period] 5 means any overtime. On a team chart, [playerId] narrows
+ * it to one of the team's players ([playerName] is the chip's label). [assisted] true keeps assisted
+ * shots, false unassisted ones.
+ */
 data class ChartFilter(
     val made: Boolean? = null,
     val period: Int? = null,
     val lastNGames: Int? = null,
+    val playerId: String? = null,
+    val playerName: String? = null,
+    val zones: Set<ShotZone> = emptySet(),
+    val assisted: Boolean? = null,
 ) {
     /** The periods to ask the server for: one quarter, or every overtime for 5. */
     val periods: List<Int>? get() = period?.let { if (it >= 5) listOf(5, 6, 7, 8) else listOf(it) }
@@ -59,6 +67,7 @@ data class Shot(
     val gameDate: String,
     val opponent: String,
     val shooterName: String,
+    val assisterName: String? = null,
 )
 
 data class ShotTotals(

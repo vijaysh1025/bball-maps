@@ -24,6 +24,7 @@ kotlin {
             implementation("io.insert-koin:koin-compose-viewmodel:4.1.0")
             implementation("io.coil-kt.coil3:coil-compose:3.2.0")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")
         }
         androidMain.dependencies {
             implementation("androidx.activity:activity-compose:1.10.1")

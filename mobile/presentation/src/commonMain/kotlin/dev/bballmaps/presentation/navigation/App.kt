@@ -22,12 +22,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.bballmaps.designsystem.AppTheme
+import dev.bballmaps.domain.model.Access
 import dev.bballmaps.domain.model.AskOutcome
+import dev.bballmaps.domain.model.toChartTarget
 import dev.bballmaps.presentation.ask.AskNavigation
 import dev.bballmaps.presentation.ask.AskNote
 import dev.bballmaps.presentation.ask.AskSheet
 import dev.bballmaps.presentation.ask.AskViewModel
 import dev.bballmaps.presentation.ask.suggestionsFor
+import dev.bballmaps.presentation.auth.LinkAccountScreen
+import dev.bballmaps.presentation.auth.LinkStatusScreen
+import dev.bballmaps.presentation.auth.SessionViewModel
+import dev.bballmaps.presentation.auth.SignInScreen
+import dev.bballmaps.presentation.coach.AssignmentsArgs
+import dev.bballmaps.presentation.coach.AssignmentsScreen
+import dev.bballmaps.presentation.coach.CoachHomeScreen
+import dev.bballmaps.presentation.coach.GamePrepScreen
+import dev.bballmaps.presentation.coach.PlanMonitorScreen
+import dev.bballmaps.presentation.common.ErrorRetry
+import dev.bballmaps.presentation.common.Loading
+import dev.bballmaps.presentation.player.PlayerHomeScreen
+import dev.bballmaps.presentation.player.PlayerPlanScreen
 import dev.bballmaps.presentation.chart.ShotChartScreen
 import dev.bballmaps.presentation.common.ChartExit
 import dev.bballmaps.presentation.common.LocalChartExit
@@ -48,7 +63,10 @@ expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 fun App() {
     val leagueVm = koinViewModel<LeagueViewModel>()
     val askVm = koinViewModel<AskViewModel>()
+    val sessionVm = koinViewModel<SessionViewModel>()
     val league by leagueVm.state.collectAsState()
+    val session by sessionVm.state.collectAsState()
+    val access = session.access
     val ask by askVm.state.collectAsState()
 
     val scope = rememberCoroutineScope()
@@ -86,14 +104,71 @@ fun App() {
     }
     LaunchedEffect(askVm) { askVm.navigation.collect { navigate(it) } }
 
+    // Signing in or out, or a link changing, starts over from the right home.
+    LaunchedEffect(access?.let { it::class }) {
+        if (stack.last() != Screen.Splash) stack = listOf(Screen.Home)
+    }
+    val teamId = (access as? Access.Coach)?.link?.team?.id ?: (access as? Access.Player)?.link?.team?.id
+    val inApp = access is Access.Coach || access is Access.Player
+
     AppTheme {
         CompositionLocalProvider(LocalChartExit provides chartExit) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 PlatformBackHandler(enabled = stack.size > 1) { pop() }
                 Box(Modifier.fillMaxSize()) {
                     when (val screen = stack.last()) {
-                        Screen.Splash -> SplashScreen(loading = league.loading) { stack = listOf(Screen.Home) }
-                        Screen.Home -> HomeScreen(
+                        Screen.Splash -> SplashScreen(loading = league.loading || access == null) { stack = listOf(Screen.Home) }
+                        Screen.Home -> when (access) {
+                            null -> session.error?.let { ErrorRetry(it, sessionVm::refresh) } ?: Loading()
+                            Access.SignedOut -> SignInScreen(onSignedIn = sessionVm::set)
+                            is Access.NeedsLink -> LinkAccountScreen(
+                                email = access.me.email,
+                                teams = league.league?.teams.orEmpty(),
+                                onRetryTeams = leagueVm::retry,
+                                onLinked = sessionVm::refresh,
+                                onSignOut = sessionVm::signOut,
+                            )
+                            is Access.Waiting -> LinkStatusScreen(access.link, rejected = false, onRefresh = sessionVm::refresh,
+                                onStartOver = sessionVm::startOver, onSignOut = sessionVm::signOut)
+                            is Access.Rejected -> LinkStatusScreen(access.link, rejected = true, onRefresh = sessionVm::refresh,
+                                onStartOver = sessionVm::startOver, onSignOut = sessionVm::signOut)
+                            is Access.Coach -> CoachHomeScreen(
+                                link = access.link,
+                                onOpenGame = { push(Screen.GamePrep(it)) },
+                                onExplore = { push(Screen.Explore) },
+                                onSignOut = sessionVm::signOut,
+                            )
+                            is Access.Player -> PlayerHomeScreen(
+                                link = access.link,
+                                season = league.season,
+                                onScout = { push(Screen.Chart(it.toChartTarget())) },
+                                onOpenPlan = { push(Screen.PlayerPlan(it)) },
+                                onExplore = { push(Screen.Explore) },
+                                onSignOut = sessionVm::signOut,
+                            )
+                        }
+                        is Screen.GamePrep -> GamePrepScreen(
+                            gameId = screen.gameId,
+                            teamId = teamId.orEmpty(),
+                            onBack = ::pop,
+                            onScout = { push(Screen.Chart(it.toChartTarget())) },
+                            onAssign = { push(Screen.Assignments(screen.gameId, it.id, it.shortName)) },
+                            onMonitor = { push(Screen.Monitor(screen.gameId)) },
+                        )
+                        is Screen.Assignments -> AssignmentsScreen(
+                            args = AssignmentsArgs(screen.gameId, teamId.orEmpty(), screen.opponentId),
+                            opponentName = screen.opponentName,
+                            onBack = ::pop,
+                            onSubmitted = { replaceTop(Screen.Monitor(screen.gameId)) },
+                        )
+                        is Screen.Monitor -> PlanMonitorScreen(screen.gameId, onBack = ::pop)
+                        is Screen.PlayerPlan -> PlayerPlanScreen(
+                            gameId = screen.gameId,
+                            onBack = ::pop,
+                            onScoutTeam = { push(Screen.Chart(it.toChartTarget())) },
+                            onScoutPlayer = { push(Screen.Chart(it.toChartTarget())) },
+                        )
+                        Screen.Explore -> HomeScreen(
                             league = league.league,
                             error = league.error,
                             onRetry = {
@@ -120,7 +195,8 @@ fun App() {
                     }
 
                     val top = stack.last()
-                    if (top != Screen.Splash) {
+                    // not on the assignments board, where it would cover Submit
+                    if (top != Screen.Splash && top !is Screen.Assignments && (top != Screen.Home || inApp)) {
                         Column(
                             Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
                             horizontalAlignment = Alignment.End,

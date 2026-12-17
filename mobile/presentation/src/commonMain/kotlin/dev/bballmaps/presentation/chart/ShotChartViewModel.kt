@@ -8,9 +8,12 @@ import dev.bballmaps.domain.model.ChartFilter
 import dev.bballmaps.domain.model.ChartTarget
 import dev.bballmaps.domain.model.ChartView
 import dev.bballmaps.domain.model.GameSummary
+import dev.bballmaps.domain.model.Player
 import dev.bballmaps.domain.model.Shot
 import dev.bballmaps.domain.model.ShotChart
+import dev.bballmaps.domain.model.TargetKind
 import dev.bballmaps.domain.usecase.GetRecentGamesUseCase
+import dev.bballmaps.domain.usecase.GetRosterUseCase
 import dev.bballmaps.domain.usecase.GetShotChartUseCase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +31,8 @@ data class ChartUiState(
     val selected: Shot? = null,
     /** "Break down a game": empty until loaded, and when the target has none. */
     val recentGames: List<GameSummary> = emptyList(),
+    /** The team's roster on a team chart, for the player filter. */
+    val roster: List<Player> = emptyList(),
 )
 
 /** What [ShotChartViewModel] is opened with. */
@@ -42,6 +47,7 @@ class ShotChartViewModel(
     private val args: ShotChartArgs,
     private val getShotChart: GetShotChartUseCase,
     private val getRecentGames: GetRecentGamesUseCase,
+    private val getRoster: GetRosterUseCase,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ChartUiState(filter = args.filter, view = args.view))
     val state: StateFlow<ChartUiState> = _state.asStateFlow()
@@ -52,6 +58,10 @@ class ShotChartViewModel(
         viewModelScope.launch {
             val games = getRecentGames(args.target, args.season).getOrNull().orEmpty()
             _state.update { it.copy(recentGames = games) }
+        }
+        if (args.target.kind == TargetKind.TEAM) viewModelScope.launch {
+            val roster = getRoster(args.target.id).getOrNull().orEmpty()
+            _state.update { it.copy(roster = roster) }
         }
     }
 
