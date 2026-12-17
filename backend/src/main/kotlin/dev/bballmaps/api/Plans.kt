@@ -213,8 +213,8 @@ object Plans {
         return GamePlan(
             id = ID(row.id.toString()),
             status = row.status,
-            submittedAt = row.submittedAt?.toString(),
-            updatedAt = row.updatedAt.toString(),
+            submittedAt = row.submittedAt?.toInstant()?.toString(),
+            updatedAt = row.updatedAt.toInstant().toString(),
             assignments = assignments,
             myAssignment = mine?.let { id -> assignments.firstOrNull { it.playerId == id } },
             viewers = viewers,
@@ -240,8 +240,8 @@ object Plans {
         PlanViewer(
             player = Repo.playerOf(r),
             hasAccount = r.getObject("user_id") != null,
-            firstViewedAt = r.getObject("first_viewed_at", OffsetDateTime::class.java)?.toString(),
-            lastViewedAt = last?.toString(),
+            firstViewedAt = r.getObject("first_viewed_at", OffsetDateTime::class.java)?.toInstant()?.toString(),
+            lastViewedAt = last?.toInstant()?.toString(),
             viewCount = r.getInt("view_count"),
             seenLatest = last != null && row.status == PlanStatus.SUBMITTED && row.submittedAt != null && !last.isBefore(row.submittedAt),
         )

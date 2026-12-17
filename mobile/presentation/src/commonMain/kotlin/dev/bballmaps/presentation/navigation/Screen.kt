@@ -13,7 +13,14 @@ internal sealed interface Screen {
     val note: String? get() = null
 
     data object Splash : Screen
+    /** The signed-in user's home: sign-in, linking, or the coach's or player's home. */
     data object Home : Screen
+    /** Every team and player: the original home screen. */
+    data object Explore : Screen
+    data class GamePrep(val gameId: String) : Screen
+    data class Assignments(val gameId: String, val opponentId: String, val opponentName: String) : Screen
+    data class Monitor(val gameId: String) : Screen
+    data class PlayerPlan(val gameId: String) : Screen
     data class Chart(
         val target: ChartTarget,
         val filter: ChartFilter = ChartFilter(),

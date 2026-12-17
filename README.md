@@ -69,6 +69,22 @@ game, a second call reads that game's play-by-play and returns filters and highl
 the backend's environment: `ant auth login` (Claude Console sign-in), or set `ANTHROPIC_API_KEY`.
 Without them everything else works and the Ask sheet shows an error.
 
+### Game prep: accounts, plans and the schedule
+
+Coaches and players sign in with an emailed 6-digit code and link their account to the real coach
+or player they are. No email is sent yet: the code is printed to the backend log, and while
+`DEV_LOGIN_CODES=true` (the default) the app shows it too.
+
+- Admins approve coach links: list their emails in `ADMIN_EMAILS` (comma-separated). An admin's own
+  coach link is approved at once. A team's approved coach approves its players in the app.
+- From the command line: `backend accounts list` and `backend accounts approve EMAIL`.
+- Head coaches come from `ingest rosters`; anyone else on the staff types their name.
+- The next games come from `ingest schedule [DAYS]` (default 14 days ahead; `ingest season` runs it
+  too, and `serve` refreshes it every 6 hours).
+
+To try both roles on one machine, sign in as a coach on the emulator and as a player on a second
+emulator or a phone (with a different email).
+
 After changing the API, refresh the schema the app compiles against:
 
 ```bash

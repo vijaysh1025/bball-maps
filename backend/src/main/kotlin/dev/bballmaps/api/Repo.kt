@@ -219,7 +219,7 @@ object Repo {
         awayScore = r.intOrNull("away_score"),
         homeTeamId = r.getString("home_team_id"),
         awayTeamId = r.getString("away_team_id"),
-        startTime = r.getObject("start_time", java.time.OffsetDateTime::class.java).toString(),
+        startTime = r.getObject("start_time", java.time.OffsetDateTime::class.java).toInstant().toString(),
         status = r.getString("status"),
     )
 

@@ -62,6 +62,7 @@ query ShotChart($filter: ShotFilterInput!) {
       gameDate
       opponent
       shooterName
+      assisterName
     }
   }
 }
@@ -172,4 +173,190 @@ fragment GameFields on Game {
   awayTeam {
     ...TeamFields
   }
+}
+
+# --- accounts ---
+
+fragment LinkFields on AccountLink {
+  id
+  role
+  status
+  displayName
+  email
+  team {
+    ...TeamFields
+  }
+  player {
+    ...PlayerFields
+  }
+}
+
+fragment MeFields on Me {
+  email
+  isAdmin
+  link {
+    ...LinkFields
+  }
+}
+
+query Me {
+  me {
+    ...MeFields
+  }
+}
+
+mutation RequestLoginCode($email: String!) {
+  requestLoginCode(email: $email) {
+    sent
+    devCode
+  }
+}
+
+mutation VerifyLoginCode($email: String!, $code: String!) {
+  verifyLoginCode(email: $email, code: $code) {
+    token
+    me {
+      ...MeFields
+    }
+  }
+}
+
+mutation SignOut {
+  signOut
+}
+
+query Coaches($teamId: ID!) {
+  coaches(teamId: $teamId) {
+    id
+    fullName
+  }
+}
+
+mutation RequestLink($role: Role!, $teamId: ID!, $personId: ID, $name: String) {
+  requestLink(role: $role, teamId: $teamId, personId: $personId, name: $name) {
+    ...LinkFields
+  }
+}
+
+mutation RemoveMyLink {
+  removeMyLink
+}
+
+query PendingLinks {
+  pendingLinks {
+    ...LinkFields
+  }
+}
+
+mutation DecideLink($linkId: ID!, $approve: Boolean!) {
+  decideLink(linkId: $linkId, approve: $approve) {
+    ...LinkFields
+  }
+}
+
+# --- schedule, rosters and game plans ---
+
+fragment ScheduledGameFields on Game {
+  id
+  date
+  startTime
+  isFinal
+  homeTeam {
+    ...TeamFields
+  }
+  awayTeam {
+    ...TeamFields
+  }
+}
+
+query UpcomingGames($teamId: ID!) {
+  upcomingGames(teamId: $teamId, first: 15) {
+    ...ScheduledGameFields
+  }
+}
+
+query ScheduledGame($id: ID!) {
+  game(id: $id) {
+    ...ScheduledGameFields
+  }
+}
+
+query Roster($teamId: ID!) {
+  team(id: $teamId) {
+    roster {
+      ...PlayerFields
+    }
+  }
+}
+
+fragment AssignmentFields on Assignment {
+  position
+  player {
+    ...PlayerFields
+  }
+  primaryOpponent {
+    ...PlayerFields
+  }
+  secondaryOpponent {
+    ...PlayerFields
+  }
+}
+
+fragment PlanFields on GamePlan {
+  id
+  status
+  submittedAt
+  updatedAt
+  game {
+    ...ScheduledGameFields
+  }
+  team {
+    ...TeamFields
+  }
+  opponent {
+    ...TeamFields
+  }
+  assignments {
+    ...AssignmentFields
+  }
+  myAssignment {
+    ...AssignmentFields
+  }
+  viewers {
+    hasAccount
+    lastViewedAt
+    viewCount
+    seenLatest
+    player {
+      ...PlayerFields
+    }
+  }
+}
+
+query GamePlan($gameId: ID!) {
+  gamePlan(gameId: $gameId) {
+    ...PlanFields
+  }
+}
+
+query MyPlan($gameId: ID!) {
+  myPlan(gameId: $gameId) {
+    ...PlanFields
+  }
+}
+
+mutation SaveAssignments($gameId: ID!, $assignments: [AssignmentInput!]!) {
+  saveAssignments(gameId: $gameId, assignments: $assignments) {
+    ...PlanFields
+  }
+}
+
+mutation SubmitPlan($gameId: ID!) {
+  submitPlan(gameId: $gameId) {
+    ...PlanFields
+  }
+}
+
+mutation MarkPlanViewed($gameId: ID!) {
+  markPlanViewed(gameId: $gameId)
 }

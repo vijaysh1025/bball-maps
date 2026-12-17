@@ -199,7 +199,7 @@ object Accounts {
         status = LinkStatus.valueOf(r.getString("status")),
         displayName = r.getString("display_name"),
         email = r.getString("email"),
-        createdAt = r.getObject("created_at", java.time.OffsetDateTime::class.java).toString(),
+        createdAt = r.getObject("created_at", java.time.OffsetDateTime::class.java).toInstant().toString(),
         teamId = r.getString("team_id"),
         personId = r.getString("person_id"),
     )
