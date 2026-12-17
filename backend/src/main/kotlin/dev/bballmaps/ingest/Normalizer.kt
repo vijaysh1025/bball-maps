@@ -33,6 +33,8 @@ data class PlayerRow(
     val headshotUrl: String?, val teamId: String?,
 )
 
+data class CoachRow(val id: String, val fullName: String, val teamId: String)
+
 data class GameRow(
     val id: String, val startTime: OffsetDateTime, val gameDate: LocalDate, val season: Int, val seasonType: Int,
     val status: String, val homeTeamId: String, val awayTeamId: String, val homeScore: Int?, val awayScore: Int?,
@@ -99,6 +101,13 @@ object Normalizer {
                 headshotUrl = a.obj("headshot").str("href"),
                 teamId = teamId,
             )
+        }
+
+    /** ESPN's roster payload lists the head coach under "coach". */
+    fun coaches(rosterJson: JsonObject, teamId: String): List<CoachRow> =
+        rosterJson.arr("coach").mapNotNull { c ->
+            val name = listOfNotNull(c.str("firstName"), c.str("lastName")).joinToString(" ").trim()
+            CoachRow(id = c.str("id") ?: return@mapNotNull null, fullName = name.ifEmpty { return@mapNotNull null }, teamId = teamId)
         }
 
     fun scoreboardGames(scoreboard: JsonObject): List<GameRow> =

@@ -103,4 +103,13 @@ class NormalizerTest {
         assertEquals(ShotZone.ABOVE_BREAK_3, Court.zone(25.0, 30.0, 3))
         assertEquals(ShotZone.BACKCOURT, Court.zone(25.0, 60.0, 3))
     }
+
+    @Test
+    fun `reads the head coach from a roster`() {
+        val roster = Json.parseToJsonElement(
+            """{"athletes": [], "coach": [{"id": "c9", "firstName": "Joe", "lastName": "Coach"}, {"firstName": "No", "lastName": "Id"}]}""",
+        ).jsonObject
+        val coaches = Normalizer.coaches(roster, "5")
+        assertEquals(listOf(dev.bballmaps.ingest.CoachRow("c9", "Joe Coach", "5")), coaches)
+    }
 }

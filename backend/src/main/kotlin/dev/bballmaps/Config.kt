@@ -20,6 +20,15 @@ object Config {
     /** Run the 30-minute ingest loop inside the API process. */
     val scheduleIngest = env("INGEST_SCHEDULE", "true").toBoolean()
 
+    /** Emails that may approve coach links (comma-separated). Their own coach links are approved at once. */
+    val adminEmails: Set<String> = env("ADMIN_EMAILS", "").split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+
+    /**
+     * No email is sent yet: sign-in codes are printed to the log, and with this on (the local default)
+     * also returned by `requestLoginCode` so the app can show them. Turn off once email sending exists.
+     */
+    val devLoginCodes = env("DEV_LOGIN_CODES", "true").toBoolean()
+
     val eastern: ZoneId = ZoneId.of("America/New_York")
 
     /** ESPN season year: the 2026-27 season is 2027. The NBA season starts in October. */

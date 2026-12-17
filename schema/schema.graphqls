@@ -1,5 +1,6 @@
 schema {
   query: Query
+  mutation: Mutation
 }
 
 "Marks the field, argument, input field or enum value as deprecated"
@@ -32,6 +33,22 @@ directive @specifiedBy(
     url: String!
   ) on SCALAR
 
+"Who a user is in real life: a coach or a player of one team. Access follows an APPROVED link."
+type AccountLink {
+  "When it was asked for, ISO-8601"
+  createdAt: String!
+  "The coach's or player's name"
+  displayName: String!
+  "Email of the account that asked for the link"
+  email: String!
+  id: ID!
+  "The player, for a PLAYER link"
+  player: Player
+  role: Role!
+  status: LinkStatus!
+  team: Team
+}
+
 "Where the app should go for a plain-English question, and what to show there"
 type AskResult {
   answer: String!
@@ -49,7 +66,20 @@ type AskResult {
   view: ChartViewKind
 }
 
-"One finished game. `plays` is the full play-by-play in order."
+type Assignment {
+  player: Player
+  position: Position
+  primaryOpponent: Player
+  secondaryOpponent: Player
+}
+
+type Coach {
+  fullName: String!
+  id: ID!
+  team: Team
+}
+
+"A game, finished or upcoming. `plays` is the full play-by-play in order."
 type Game {
   awayScore: Int
   awayTeam: Team
@@ -58,10 +88,15 @@ type Game {
   homeScore: Int
   homeTeam: Team
   id: ID!
+  isFinal: Boolean!
   "Every play in order. Empty for games ingested before plays were stored: run `ingest reprocess`."
   plays: [Play!]!
   season: Int!
   seasonType: SeasonType!
+  "Tip-off, ISO-8601 with offset"
+  startTime: String!
+  "ESPN status, e.g. STATUS_SCHEDULED or STATUS_FINAL"
+  status: String!
 }
 
 "What the game screen should show after a plain-English question. Every filter is the full new value: null or an empty list means no filter."
@@ -79,6 +114,68 @@ type GameAnswer {
   pointsAttempted: Int
   team: HomeAway
   zones: [ShotZone!]!
+}
+
+"A coach's plan for one game: who plays which position and whom they defend"
+type GamePlan {
+  assignments: [Assignment!]!
+  game: Game
+  id: ID!
+  "The signed-in player's own assignment; null for coaches"
+  myAssignment: Assignment
+  opponent: Team
+  status: PlanStatus!
+  submittedAt: String
+  team: Team
+  updatedAt: String!
+  "Who has opened the plan; only for the coach, null for players"
+  viewers: [PlanViewer!]
+}
+
+type LoginCodeResult {
+  "The code itself, only while the server runs with DEV_LOGIN_CODES (no email is sent yet)"
+  devCode: String
+  sent: Boolean!
+}
+
+type Me {
+  email: String!
+  "May approve coach links"
+  isAdmin: Boolean!
+  "The pending or approved link, else the latest rejected one, else null"
+  link: AccountLink
+}
+
+type Mutation {
+  "Approves or rejects a pending link"
+  decideLink(approve: Boolean!, linkId: ID!): AccountLink!
+  "Records that the signed-in player opened the plan. Players only."
+  markPlanViewed(gameId: ID!): Boolean!
+  "Removes the signed-in user's link so they can ask for another"
+  removeMyLink: Boolean!
+  "Asks to link the account to a real person. PLAYER: personId is a player on the team's roster. COACH: personId is a listed coach, or leave it out and give name for unlisted staff."
+  requestLink(name: String, personId: ID, role: Role!, teamId: ID!): AccountLink!
+  "Sends a 6-digit sign-in code to the email (locally: prints it, and returns it as devCode)"
+  requestLoginCode(email: String!): LoginCodeResult!
+  "Replaces the plan's assignments for a game. Coaches only."
+  saveAssignments(assignments: [AssignmentInput!]!, gameId: ID!): GamePlan!
+  signOut: Boolean!
+  "Publishes the plan to the team's players. Coaches only."
+  submitPlan(gameId: ID!): GamePlan!
+  "Exchanges a sign-in code for a session token"
+  verifyLoginCode(code: String!, email: String!): SignInResult!
+}
+
+"Whether an assigned player has opened the submitted plan"
+type PlanViewer {
+  firstViewedAt: String
+  "False when no approved account is linked to this player"
+  hasAccount: Boolean!
+  lastViewedAt: String
+  player: Player!
+  "Opened since the plan was last submitted"
+  seenLatest: Boolean!
+  viewCount: Int!
 }
 
 type Play {
@@ -124,11 +221,21 @@ type Query {
   ask(context: String, gameId: ID, question: String!): AskResult!
   "Ask a plain-English question about one game. Returns filters and highlights for the game screen. `current` optionally describes what the screen shows now, for follow-up questions."
   askGame(current: String, gameId: ID!, question: String!): GameAnswer!
+  "Coaching staff ESPN lists (usually the head coach), for linking a coach account"
+  coaches(teamId: ID): [Coach!]!
   "ESPN season year of the latest season with games, e.g. 2027 for 2026-27"
   currentSeason: Int!
   game(id: ID!): Game
+  "The coach's plan for a game (null until first saved). Coaches only."
+  gamePlan(gameId: ID!): GamePlan
   "Ingested games, newest first. Pass a team or a player to get only their games."
   games(first: Int, playerId: ID, season: Int, teamId: ID): [Game!]!
+  "The signed-in user, or null without a valid token"
+  me: Me
+  "The submitted plan for the player's team (null if none yet). Players only."
+  myPlan(gameId: ID!): GamePlan
+  "Link requests the signed-in user may decide: all for an admin, their team's players for a coach"
+  pendingLinks: [AccountLink!]!
   player(id: ID!): Player
   search(first: Int, query: String!): SearchResults!
   seasons: [Int!]!
@@ -137,6 +244,8 @@ type Query {
   teams(conference: Conference): [Team!]!
   "Players with the most field-goal attempts this season"
   topPlayers(first: Int, season: Int): [PlayerVolume!]!
+  "A team's games that have not finished, soonest first. The first one is the next game."
+  upcomingGames(first: Int, teamId: ID!): [Game!]!
 }
 
 type SearchResults {
@@ -145,6 +254,9 @@ type SearchResults {
 }
 
 type Shot {
+  "Who assisted a made shot, if anyone"
+  assisterId: ID
+  assisterName: String
   clock: String!
   distanceFt: Int
   gameDate: String!
@@ -182,6 +294,12 @@ type ShotTotals {
   points: Int!
   threeAttempts: Int!
   threeMakes: Int!
+}
+
+type SignInResult {
+  me: Me!
+  "Send as `Authorization: Bearer <token>`"
+  token: String!
 }
 
 type Team {
@@ -227,6 +345,31 @@ enum HomeAway {
   HOME
 }
 
+enum LinkStatus {
+  APPROVED
+  PENDING
+  REJECTED
+  REMOVED
+}
+
+enum PlanStatus {
+  DRAFT
+  SUBMITTED
+}
+
+enum Position {
+  C
+  PF
+  PG
+  SF
+  SG
+}
+
+enum Role {
+  COACH
+  PLAYER
+}
+
 enum SeasonType {
   PLAY_IN
   POSTSEASON
@@ -244,8 +387,22 @@ enum ShotZone {
   RIGHT_CORNER_3
 }
 
+"One of our players in a plan: their position and the opponents they defend"
+input AssignmentInput {
+  playerId: ID!
+  position: Position
+  primaryOpponentId: ID
+  secondaryOpponentId: ID
+}
+
 "Which shots to show. Pick a player or a team (or neither for the whole league)."
 input ShotFilterInput {
+  "true: only assisted shots; false: only unassisted"
+  assisted: Boolean
+  "Only shots this player assisted"
+  assisterId: ID
+  "Only these games, e.g. an opponent's last few"
+  gameIds: [ID!]
   homeAway: HomeAway
   lastNGames: Int
   made: Boolean

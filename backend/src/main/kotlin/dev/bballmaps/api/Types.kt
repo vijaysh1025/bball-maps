@@ -59,6 +59,12 @@ data class ShotFilter(
     val homeAway: HomeAway? = null,
     val made: Boolean? = null,
     val zones: List<ShotZone>? = null,
+    @GraphQLDescription("Only these games, e.g. an opponent's last few")
+    val gameIds: List<ID>? = null,
+    @GraphQLDescription("true: only assisted shots; false: only unassisted")
+    val assisted: Boolean? = null,
+    @GraphQLDescription("Only shots this player assisted")
+    val assisterId: ID? = null,
 )
 
 data class Shot(
@@ -80,6 +86,9 @@ data class Shot(
     val zone: ShotZone,
     val shooterId: ID,
     val shooterName: String,
+    @GraphQLDescription("Who assisted a made shot, if anyone")
+    val assisterId: ID? = null,
+    val assisterName: String? = null,
 )
 
 data class ZoneSplit(val zone: ShotZone, val attempts: Int, val makes: Int, val fgPct: Double)
@@ -103,7 +112,7 @@ data class ShotChart(
     val games: Int,
 )
 
-@GraphQLDescription("One finished game. `plays` is the full play-by-play in order.")
+@GraphQLDescription("A game, finished or upcoming. `plays` is the full play-by-play in order.")
 data class Game(
     val id: ID,
     @GraphQLDescription("US Eastern date the game was played, yyyy-mm-dd")
@@ -114,7 +123,13 @@ data class Game(
     val awayScore: Int?,
     @GraphQLIgnore val homeTeamId: String,
     @GraphQLIgnore val awayTeamId: String,
+    @GraphQLDescription("Tip-off, ISO-8601 with offset")
+    val startTime: String = "",
+    @GraphQLDescription("ESPN status, e.g. STATUS_SCHEDULED or STATUS_FINAL")
+    val status: String = "",
 ) {
+    val isFinal: Boolean get() = status == "STATUS_FINAL"
+
     fun homeTeam(): Team? = Repo.team(homeTeamId)
     fun awayTeam(): Team? = Repo.team(awayTeamId)
 
