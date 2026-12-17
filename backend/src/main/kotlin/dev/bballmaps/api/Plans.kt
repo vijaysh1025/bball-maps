@@ -126,9 +126,16 @@ object Plans {
             r.getString("id") to Use(games, r.getInt("starts"), r.getObject("minutes")?.let { r.getDouble("minutes") }, r.getInt("shots"))
         }.toMap()
         val haveBoxScores = usage.values.any { it.starts > 0 }
+        // A regular starter starts at least half the games they play, over at least two games when there are
+        // two to count. Ranking by that rate, not by total starts, keeps a starter who missed games with the
+        // starters (four starts in four games beats five in eight).
+        val minGames = minOf(2, recent.size)
+        fun Use.regular() = games >= minGames && games > 0 && starts * 2 >= games
+        fun Use.rate() = if (games == 0) 0.0 else starts.toDouble() / games
         val ranked = Repo.playersByTeam(teamId)
             .map { it to (usage[it.id.value] ?: Use(0, 0, null, 0)) }
-            .sortedWith(compareByDescending<Pair<Player, Use>> { it.second.starts }
+            .sortedWith(compareByDescending<Pair<Player, Use>> { it.second.regular() }
+                .thenByDescending { it.second.rate() }
                 .thenByDescending { it.second.minutes ?: 0.0 }
                 .thenByDescending { it.second.shots }
                 .thenBy { it.first.fullName })
@@ -139,7 +146,7 @@ object Plans {
                 starts = u.starts,
                 minutesPerGame = u.minutes,
                 shotsPerGame = if (u.games == 0) 0.0 else u.shots.toDouble() / u.games,
-                isStarter = if (haveBoxScores) u.games > 0 && u.starts * 2 >= u.games && i < 5 else i < 5 && u.shots > 0,
+                isStarter = if (haveBoxScores) u.regular() && i < 5 else i < 5 && u.shots > 0,
             )
         }
     }
