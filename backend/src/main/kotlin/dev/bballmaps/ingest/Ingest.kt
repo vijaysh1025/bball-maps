@@ -33,9 +33,14 @@ class Ingest(private val espn: EspnClient) {
         val teamIds = Db.use { c -> c.query("select id from teams") { it.getString(1) } }
         var count = 0
         for (id in teamIds) {
-            val players = Normalizer.roster(espn.roster(id), id)
+            val json = espn.roster(id)
+            val players = Normalizer.roster(json, id)
+            val coaches = Normalizer.coaches(json, id)
             // roster is authoritative for a player's current team
-            Db.tx { c -> players.forEach { upsertPlayer(c, it, overwriteTeam = true) } }
+            Db.tx { c ->
+                players.forEach { upsertPlayer(c, it, overwriteTeam = true) }
+                coaches.forEach { upsertCoach(c, it) }
+            }
             count += players.size
         }
         log.info("rosters: $count players across ${teamIds.size} teams")
@@ -54,6 +59,20 @@ class Ingest(private val espn: EspnClient) {
             date = date.plusDays(1)
         }
         ingestPendingGames()
+    }
+
+    /** Upcoming games for the next [days] days, so the app can show each team's next game. */
+    suspend fun syncSchedule(from: LocalDate, days: Int) {
+        ensureTeams()
+        val known = Db.use { c -> c.query("select id from teams") { it.getString(1) }.toSet() }
+        var n = 0
+        for (i in 0 until days) {
+            val games = Normalizer.scoreboardGames(espn.scoreboard(from.plusDays(i.toLong())))
+                .filter { it.homeTeamId in known && it.awayTeamId in known }
+            Db.tx { c -> games.forEach { upsertGame(c, it) } }
+            n += games.size
+        }
+        log.info("schedule: $n games over $days days from $from")
     }
 
     suspend fun ingestPendingGames() {
@@ -79,6 +98,7 @@ class Ingest(private val espn: EspnClient) {
             detail.players.forEach { upsertPlayer(c, it, overwriteTeam = false) }
             detail.shots.forEach { insertShot(c, it) }
             detail.plays.forEach { insertPlay(c, it) }
+            detail.appearances.forEach { insertAppearance(c, it) }
             c.exec("update games set ingested_at = now() where id = ?", listOf(eventId))
         }
         return detail.shots.size
@@ -95,20 +115,30 @@ class Ingest(private val espn: EspnClient) {
             Db.tx { c ->
                 c.exec("delete from shots where game_id = ?", listOf(id))
                 c.exec("delete from plays where game_id = ?", listOf(id))
+                c.exec("delete from game_players where game_id = ?", listOf(id))
                 detail.players.forEach { upsertPlayer(c, it, overwriteTeam = false) }
                 detail.shots.forEach { insertShot(c, it) }
                 detail.plays.forEach { insertPlay(c, it) }
+                detail.appearances.forEach { insertAppearance(c, it) }
             }
         }
         return files.size
     }
 
-    /** Polls recent dates every 30 minutes so finished games appear without a manual run. */
+    /**
+     * Polls recent dates every 30 minutes so finished games appear without a manual run, and
+     * refreshes the next two weeks' schedule every 6 hours.
+     */
     fun schedule(scope: CoroutineScope) = scope.launch {
+        var lastSchedule = 0L
         while (isActive) {
             runCatching {
                 val today = LocalDate.now(Config.eastern)
                 syncDates(today.minusDays(1), today)
+                if (System.currentTimeMillis() - lastSchedule > 6 * 3600_000L) {
+                    syncSchedule(today.plusDays(1), 14)
+                    lastSchedule = System.currentTimeMillis()
+                }
             }.onFailure { log.warn("scheduled ingest failed: ${it.message}") }
             delay(30 * 60 * 1000L)
         }
@@ -151,6 +181,14 @@ class Ingest(private val espn: EspnClient) {
         listOf(p.id, p.fullName, p.position, p.jersey, p.headshotUrl, p.teamId),
     )
 
+    private fun upsertCoach(c: Connection, r: CoachRow) = c.exec(
+        """
+        insert into coaches (id, full_name, team_id) values (?, ?, ?)
+        on conflict (id) do update set full_name = excluded.full_name, team_id = excluded.team_id, updated_at = now()
+        """.trimIndent(),
+        listOf(r.id, r.fullName, r.teamId),
+    )
+
     private fun upsertGame(c: Connection, g: GameRow) = c.exec(
         """
         insert into games (id, start_time, game_date, season, season_type, status, home_team_id, away_team_id, home_score, away_score)
@@ -173,6 +211,14 @@ class Ingest(private val espn: EspnClient) {
         listOf(s.id, s.gameId, s.season, s.seasonType, s.gameDate, s.teamId, s.opponentId, s.isHome, s.shooterId,
             s.assisterId, s.period, s.clock, s.x.toFloat(), s.y.toFloat(), s.distanceFt, s.made, s.pointsAttempted,
             s.points, s.shotType, s.zone),
+    )
+
+    private fun insertAppearance(c: Connection, a: AppearanceRow) = c.exec(
+        """
+        insert into game_players (game_id, player_id, team_id, starter, minutes) values (?, ?, ?, ?, ?)
+        on conflict (game_id, player_id) do update set starter = excluded.starter, minutes = excluded.minutes
+        """.trimIndent(),
+        listOf(a.gameId, a.playerId, a.teamId, a.starter, a.minutes),
     )
 
     private fun insertPlay(c: Connection, p: PlayRow) = c.exec(

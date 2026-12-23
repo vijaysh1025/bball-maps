@@ -79,6 +79,9 @@ object Repo {
         f.homeAway?.let { where += "s.is_home = ?"; params.add(it == HomeAway.HOME) }
         f.made?.let { where += "s.made = ?"; params.add(it) }
         f.zones?.takeIf { it.isNotEmpty() }?.let { where += "s.zone = any(?)"; params.add(it.map { z -> z.name }) }
+        f.gameIds?.takeIf { it.isNotEmpty() }?.let { where += "s.game_id = any(?)"; params.add(it.map { id -> id.value }) }
+        f.assisted?.let { where += if (it) "s.assister_id is not null" else "s.assister_id is null" }
+        f.assisterId?.let { where += "s.assister_id = ?"; params.add(it.value) }
         f.lastNGames?.takeIf { it > 0 }?.let { n ->
             where += "s.game_id = any(?)"
             params.add(lastGames(f, n))
@@ -87,9 +90,10 @@ object Repo {
         val shots = Db.use { c ->
             c.query(
                 """
-                select s.*, p.full_name as shooter_name, o.abbreviation as opp
+                select s.*, p.full_name as shooter_name, ap.full_name as assister_name, o.abbreviation as opp
                 from shots s
                 left join players p on p.id = s.shooter_id
+                left join players ap on ap.id = s.assister_id
                 left join teams o on o.id = s.opponent_id
                 where ${where.joinToString(" and ")}
                 order by s.game_date desc, s.period, s.clock desc
@@ -167,9 +171,10 @@ object Repo {
     fun plays(gameId: String): List<Play> = Db.use { c ->
         val shots = c.query(
             """
-            select s.*, p.full_name as shooter_name, o.abbreviation as opp
+            select s.*, p.full_name as shooter_name, ap.full_name as assister_name, o.abbreviation as opp
             from shots s
             left join players p on p.id = s.shooter_id
+            left join players ap on ap.id = s.assister_id
             left join teams o on o.id = s.opponent_id
             where s.game_id = ?
             """.trimIndent(),
@@ -205,7 +210,7 @@ object Repo {
         }
     }
 
-    private fun gameOf(r: ResultSet) = Game(
+    fun gameOf(r: ResultSet) = Game(
         id = ID(r.getString("id")),
         date = r.getDate("game_date").toLocalDate().toString(),
         season = r.getInt("season"),
@@ -214,6 +219,8 @@ object Repo {
         awayScore = r.intOrNull("away_score"),
         homeTeamId = r.getString("home_team_id"),
         awayTeamId = r.getString("away_team_id"),
+        startTime = r.getObject("start_time", java.time.OffsetDateTime::class.java).toInstant().toString(),
+        status = r.getString("status"),
     )
 
     private fun totals(shots: List<Shot>): ShotTotals {
@@ -244,7 +251,7 @@ object Repo {
         conference = r.getString("conference")?.let { Conference.valueOf(it) },
     )
 
-    private fun playerOf(r: ResultSet) = Player(
+    fun playerOf(r: ResultSet) = Player(
         id = ID(r.getString("id")),
         fullName = r.getString("full_name"),
         position = r.getString("position"),
@@ -270,5 +277,7 @@ object Repo {
         zone = ShotZone.valueOf(r.getString("zone")),
         shooterId = ID(r.getString("shooter_id")),
         shooterName = r.getString("shooter_name") ?: "",
+        assisterId = r.getString("assister_id")?.let(::ID),
+        assisterName = r.getString("assister_name"),
     )
 }

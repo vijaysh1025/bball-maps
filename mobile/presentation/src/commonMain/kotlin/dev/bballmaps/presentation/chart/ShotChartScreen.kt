@@ -81,7 +81,7 @@ fun ShotChartScreen(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()),
     ) {
         Header(target, season, onBack)
-        ChartFilterControls(state.filter, vm::setFilter)
+        ChartFilterControls(state.filter, vm::setFilter, state.roster)
         ViewToggle(state.view, vm::setView)
         Spacer(Modifier.height(8.dp))
 
@@ -109,7 +109,7 @@ fun ShotChartScreen(
                     ShotDetail(state.selected, state.view)
                     Totals(chart, state.filter.made)
                     ZoneTable(chart, state.filter.made)
-                    RecentGames(state.recentGames, onOpenGame)
+                    RecentGames(state.recentGames.take(state.filter.lastNGames ?: state.recentGames.size), onOpenGame)
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -174,6 +174,7 @@ private fun ShotDetail(shot: Shot?, view: ChartView) {
         Text(
             listOfNotNull(
                 shot.shooterName,
+                shot.assisterName?.let { "assist $it" },
                 shot.distanceFt?.let { "$it ft" },
                 "$period ${shot.clock}",
                 "${shot.gameDate} vs ${shot.opponent}",

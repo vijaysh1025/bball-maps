@@ -4,6 +4,7 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.generator.scalars.ID
 import com.expediagroup.graphql.server.operations.Query
 import dev.bballmaps.Config
+import graphql.schema.DataFetchingEnvironment
 
 class RootQuery : Query {
     @GraphQLDescription("ESPN season year of the latest season with games, e.g. 2027 for 2026-27")
@@ -45,4 +46,29 @@ class RootQuery : Query {
     )
     suspend fun ask(question: String, context: String? = null, gameId: ID? = null): AskResult =
         Ask.ask(question, context, gameId?.value)
+
+    // --- accounts and game plans ---
+
+    @GraphQLDescription("The signed-in user, or null without a valid token")
+    fun me(env: DataFetchingEnvironment): Me? = env.principalOrNull()?.let { Accounts.me(it) }
+
+    @GraphQLDescription("Coaching staff ESPN lists (usually the head coach), for linking a coach account")
+    fun coaches(teamId: ID? = null): List<Coach> = Accounts.coaches(teamId?.value)
+
+    @GraphQLDescription("Link requests the signed-in user may decide: all for an admin, their team's players for a coach")
+    fun pendingLinks(env: DataFetchingEnvironment): List<AccountLink> = Accounts.pending(env.principal())
+
+    @GraphQLDescription("A team's games that have not finished, soonest first. The first one is the next game.")
+    fun upcomingGames(teamId: ID, first: Int? = null): List<Game> =
+        Plans.upcomingGames(teamId.value, (first ?: 10).coerceIn(1, 50))
+
+    @GraphQLDescription("A team's roster, most-used first, with recent starts and minutes. Default: last 10 games.")
+    fun rotation(teamId: ID, lastNGames: Int? = null): List<RotationPlayer> =
+        Plans.rotation(teamId.value, (lastNGames ?: 10).coerceIn(1, 82))
+
+    @GraphQLDescription("The coach's plan for a game (null until first saved). Coaches only.")
+    fun gamePlan(gameId: ID, env: DataFetchingEnvironment): GamePlan? = Plans.coachPlan(env.principal(), gameId.value)
+
+    @GraphQLDescription("The submitted plan for the player's team (null if none yet). Players only.")
+    fun myPlan(gameId: ID, env: DataFetchingEnvironment): GamePlan? = Plans.playerPlan(env.principal(), gameId.value)
 }

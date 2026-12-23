@@ -21,6 +21,8 @@ kotlin {
             implementation("com.apollographql.apollo:apollo-runtime:4.3.1")
             implementation("com.apollographql.apollo:apollo-normalized-cache:4.3.1")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+            // keeps the session token between launches (SharedPreferences / NSUserDefaults)
+            implementation("com.russhwolf:multiplatform-settings-no-arg:1.3.0")
         }
     }
 }
