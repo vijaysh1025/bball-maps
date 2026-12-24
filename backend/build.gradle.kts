@@ -22,6 +22,7 @@ val ktor = "3.0.3"
 dependencies {
     implementation("io.ktor:ktor-server-core:$ktor")
     implementation("io.ktor:ktor-server-netty:$ktor")
+    implementation("io.ktor:ktor-server-body-limit:$ktor")
     implementation("io.ktor:ktor-client-core:$ktor")
     implementation("io.ktor:ktor-client-cio:$ktor")
     implementation("com.expediagroup:graphql-kotlin-ktor-server:9.0.0")
@@ -36,6 +37,8 @@ dependencies {
     implementation("com.github.ben-manes.caffeine:caffeine:3.2.0")
     implementation("ch.qos.logback:logback-classic:1.5.18")
     implementation("com.anthropic:anthropic-java:3.19.0")
+
+    implementation("org.eclipse.angus:angus-mail:2.0.5")
 
     testImplementation(kotlin("test"))
 }

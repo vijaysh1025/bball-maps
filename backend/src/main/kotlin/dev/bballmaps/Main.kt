@@ -6,21 +6,30 @@ import com.expediagroup.graphql.server.ktor.graphQLPostRoute
 import com.expediagroup.graphql.server.ktor.graphQLSDLRoute
 import com.expediagroup.graphql.server.ktor.graphiQLRoute
 import dev.bballmaps.api.Accounts
+import dev.bballmaps.api.ErrorHandler
 import dev.bballmaps.api.RequestContextFactory
 import dev.bballmaps.api.RootMutation
 import dev.bballmaps.api.RootQuery
 import dev.bballmaps.db.Db
 import dev.bballmaps.espn.EspnClient
 import dev.bballmaps.ingest.Ingest
+import graphql.analysis.MaxQueryComplexityInstrumentation
+import graphql.analysis.MaxQueryDepthInstrumentation
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import io.ktor.server.plugins.bodylimit.RequestBodyLimit
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import kotlin.system.exitProcess
 
 /**
  * Usage:
@@ -35,8 +44,16 @@ import java.time.LocalDate
  *   accounts approve EMAIL     approve the pending link of EMAIL
  */
 fun main(args: Array<String>) {
+    val command = args.firstOrNull() ?: "serve"
+    if (command == "serve") {
+        val problems = Config.productionProblems()
+        if (problems.isNotEmpty()) {
+            System.err.println("Not starting in production:\n" + problems.joinToString("\n") { "  - $it" })
+            exitProcess(1)
+        }
+    }
     Db.dataSource // runs migrations
-    when (args.firstOrNull() ?: "serve") {
+    when (command) {
         "serve" -> serve()
         "ingest" -> runBlocking { ingest(args.drop(1)) }
         "accounts" -> accounts(args.drop(1))
@@ -95,16 +112,34 @@ fun Application.module() {
             queries = listOf(RootQuery())
             mutations = listOf(RootMutation())
         }
+        engine {
+            exceptionHandler = ErrorHandler()
+            introspection { enabled = !Config.production }
+            if (Config.production) {
+                // far above what the app sends; stops one request from asking for everything at once
+                instrumentations = listOf(MaxQueryDepthInstrumentation(12), MaxQueryComplexityInstrumentation(300))
+            }
+        }
         server {
             contextFactory = RequestContextFactory()
         }
     }
+    // Resolvers block on the database, so keep them off Netty's few threads (one per CPU).
+    intercept(ApplicationCallPipeline.Call) { withContext(Dispatchers.IO) { proceed() } }
+    install(RequestBodyLimit) { bodyLimit { 256 * 1024L } }
     routing {
         graphQLPostRoute()
         graphQLGetRoute()
-        graphQLSDLRoute()
-        graphiQLRoute()
+        if (!Config.production) {
+            graphQLSDLRoute()
+            graphiQLRoute()
+        }
+        // /health: the process is up. /ready: it can also reach the database.
         get("/health") { call.respondText("ok") }
+        get("/ready") {
+            val ready = runCatching { Db.use { it.isValid(2) } }.getOrDefault(false)
+            if (ready) call.respondText("ok") else call.respondText("database unreachable", status = HttpStatusCode.ServiceUnavailable)
+        }
     }
     if (Config.scheduleIngest) Ingest(EspnClient(Config.espnRps)).schedule(this)
 }

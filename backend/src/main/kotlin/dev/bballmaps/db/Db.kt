@@ -12,10 +12,11 @@ import javax.sql.DataSource
 object Db {
     val dataSource: DataSource by lazy {
         val ds = HikariDataSource(HikariConfig().apply {
-            jdbcUrl = Config.dbUrl
-            username = Config.dbUser
-            password = Config.dbPassword
-            maximumPoolSize = 10
+            jdbcUrl = Config.db.jdbcUrl
+            username = Config.db.user
+            password = Config.db.password
+            maximumPoolSize = Config.dbPoolSize
+            connectionTimeout = 10_000
         })
         Flyway.configure().dataSource(ds).load().migrate()
         ds

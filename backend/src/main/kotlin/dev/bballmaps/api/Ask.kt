@@ -5,6 +5,7 @@ import com.expediagroup.graphql.generator.annotations.GraphQLIgnore
 import com.expediagroup.graphql.generator.scalars.ID
 import com.github.benmanes.caffeine.cache.Caffeine
 import dev.bballmaps.Config
+import dev.bballmaps.auth.UserError
 import dev.bballmaps.db.Db
 import dev.bballmaps.db.query
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +52,7 @@ object Ask {
 
     suspend fun ask(question: String, context: String?, currentGameId: String?): AskResult = withContext(Dispatchers.IO) {
         val q = question.trim().take(500)
-        require(q.isNotEmpty()) { "Ask a question" }
+        if (q.isEmpty()) throw UserError("Ask a question")
         val season = Config.currentSeason()
         val directory = directories.get(season) { directory(season) }
         val text = AskGame.structuredAnswer(

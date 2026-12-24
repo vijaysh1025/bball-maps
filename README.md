@@ -24,7 +24,7 @@ createuser bballmaps --pwprompt   # password: bballmaps
 createdb -O bballmaps bballmaps
 ```
 
-Tables are created by Flyway on first start. Override with `DB_URL`, `DB_USER`, `DB_PASSWORD`.
+Tables are created by Flyway on first start. Override with `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`.
 
 ## 2. Load data
 
@@ -50,7 +50,7 @@ cd backend && ./build/install/backend/bin/backend serve
 - GraphiQL: http://localhost:8080/graphiql
 - SDL: http://localhost:8080/sdl
 
-`serve` also ingests yesterday's and today's games every 30 minutes
+`serve` also ingests yesterday's and today's games every 30 minutes, and rosters once a day
 (`INGEST_SCHEDULE=false` turns it off).
 
 ### Single-game breakdown and "Ask the chart"
@@ -72,8 +72,8 @@ Without them everything else works and the Ask sheet shows an error.
 ### Game prep: accounts, plans and the schedule
 
 Coaches and players sign in with an emailed 6-digit code and link their account to the real coach
-or player they are. No email is sent yet: the code is printed to the backend log, and while
-`DEV_LOGIN_CODES=true` (the default) the app shows it too.
+or player they are. Locally no email is sent: the code is printed to the backend log, and while
+`DEV_LOGIN_CODES=true` (the local default) the app shows it too. Set `SMTP_HOST` to send real email.
 
 - Admins approve coach links: list their emails in `ADMIN_EMAILS` (comma-separated). An admin's own
   coach link is approved at once. A team's approved coach approves its players in the app.
@@ -99,6 +99,35 @@ curl -s localhost:8080/sdl > schema/schema.graphqls
 
 The emulator reaches the backend at `http://10.0.2.2:8080`. The iOS target uses
 `http://localhost:8080`.
+
+## 5. Deploy the API
+
+The `Dockerfile` builds the server for any host that runs containers. It needs a Postgres 16 database, an
+SMTP account for sign-in codes and HTTPS in front (most hosts provide it). `.env.example` lists every setting.
+
+```bash
+docker build -t bball-maps-api .
+docker run --env-file .env -p 8080:8080 -v bballmaps-raw:/data/raw bball-maps-api
+```
+
+The image sets `APP_ENV=production`. In production the server:
+
+- refuses to start without a database and email settings, or with `DEV_LOGIN_CODES=true`
+- turns off GraphiQL, introspection and `/sdl`, and hides internal error messages
+- limits query size, sign-in attempts per address, and Ask questions per user (`ASK_LIMIT_PER_HOUR`)
+
+Setting it up on a host:
+
+1. Load the data once, with the same settings: `docker run --env-file .env -v bballmaps-raw:/data/raw bball-maps-api ingest season`
+   (or restore a `pg_dump` of a local database). After that `serve` keeps itself up to date.
+2. Point the health check at `/ready` (checks the database), or `/health` (only that the process is up).
+3. Run one instance that stays on: ingest runs inside it, and the limits are counted in its memory.
+4. Keep `/data/raw` on a disk writable by uid 10001 if you want `ingest reprocess` to work later. Nothing else needs it.
+5. `TRUSTED_PROXIES` is the number of proxies in front of the server (1 on most hosts). Too low and
+   everyone shares one sign-in limit; too high and callers can dodge it.
+6. Some hosts block the usual SMTP ports. Try your email provider's alternative, such as 2587 or 2465.
+
+The mobile app still points at a local server: change `defaultServerBaseUrl` in `mobile/data` to use a hosted one.
 
 ## Tests
 

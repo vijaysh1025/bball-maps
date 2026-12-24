@@ -17,9 +17,10 @@ object Repo {
 
     private const val MAX_SHOTS = 20_000
 
-    fun teams(): List<Team> = teamCache.get("all") {
-        Db.use { c -> c.query("select * from teams order by display_name") { teamOf(it) } }
-    }
+    // An empty list is not cached: a new server starts before its first ingest.
+    fun teams(): List<Team> = teamCache.getIfPresent("all")
+        ?: Db.use { c -> c.query("select * from teams order by display_name") { teamOf(it) } }
+            .also { if (it.isNotEmpty()) teamCache.put("all", it) }
 
     fun team(id: String): Team? = teams().firstOrNull { it.id.value == id }
 

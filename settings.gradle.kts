@@ -4,6 +4,17 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
+    plugins {
+        val kotlinVersion = "2.1.21"
+        kotlin("jvm") version kotlinVersion
+        kotlin("multiplatform") version kotlinVersion
+        kotlin("plugin.serialization") version kotlinVersion
+        kotlin("plugin.compose") version kotlinVersion
+        id("org.jetbrains.compose") version "1.8.2"
+        id("com.android.application") version "8.9.3"
+        id("com.android.library") version "8.9.3"
+        id("com.apollographql.apollo") version "4.3.1"
+    }
 }
 
 dependencyResolutionManagement {
@@ -16,10 +27,16 @@ dependencyResolutionManagement {
 rootProject.name = "bball-maps"
 
 include(":backend")
-// Mobile app, in clean-architecture layers (see mobile/README.md):
-include(":mobile:core")
-include(":mobile:domain")
-include(":mobile:data")
-include(":mobile:designsystem")
-include(":mobile:presentation")
-include(":mobile:composeApp")
+// -PbackendOnly (used by the Dockerfile) builds the server without the Android plugins and SDK.
+if (providers.gradleProperty("backendOnly").isPresent) {
+    // no such file: the root script would otherwise load the mobile plugins
+    rootProject.buildFileName = "backend-only.gradle.kts"
+} else {
+    // Mobile app, in clean-architecture layers (see mobile/README.md):
+    include(":mobile:core")
+    include(":mobile:domain")
+    include(":mobile:data")
+    include(":mobile:designsystem")
+    include(":mobile:presentation")
+    include(":mobile:composeApp")
+}

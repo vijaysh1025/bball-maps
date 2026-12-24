@@ -11,6 +11,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.io.IOException
 import java.sql.Connection
 import java.time.LocalDate
 import java.util.zip.GZIPOutputStream
@@ -126,11 +127,12 @@ class Ingest(private val espn: EspnClient) {
     }
 
     /**
-     * Polls recent dates every 30 minutes so finished games appear without a manual run, and
-     * refreshes the next two weeks' schedule every 6 hours.
+     * Polls recent dates every 30 minutes so finished games appear without a manual run, refreshes the
+     * next two weeks' schedule every 6 hours, and rosters once a day so trades and signings show up.
      */
     fun schedule(scope: CoroutineScope) = scope.launch {
         var lastSchedule = 0L
+        var lastRosters = 0L
         while (isActive) {
             runCatching {
                 val today = LocalDate.now(Config.eastern)
@@ -138,6 +140,10 @@ class Ingest(private val espn: EspnClient) {
                 if (System.currentTimeMillis() - lastSchedule > 6 * 3600_000L) {
                     syncSchedule(today.plusDays(1), 14)
                     lastSchedule = System.currentTimeMillis()
+                }
+                if (System.currentTimeMillis() - lastRosters > 24 * 3600_000L) {
+                    syncRosters()
+                    lastRosters = System.currentTimeMillis()
                 }
             }.onFailure { log.warn("scheduled ingest failed: ${it.message}") }
             delay(30 * 60 * 1000L)
@@ -151,8 +157,13 @@ class Ingest(private val espn: EspnClient) {
 
     private fun archive(kind: String, id: String, text: String) {
         val file = File(Config.rawDir, "$kind/$id.json.gz")
-        file.parentFile.mkdirs()
-        GZIPOutputStream(file.outputStream()).bufferedWriter().use { it.write(text) }
+        try {
+            file.parentFile.mkdirs()
+            GZIPOutputStream(file.outputStream()).bufferedWriter().use { it.write(text) }
+        } catch (e: IOException) {
+            // The game still goes into the database; only `ingest reprocess` will miss it.
+            log.warn("could not archive $kind $id in ${Config.rawDir}: ${e.message}")
+        }
     }
 
     private fun upsertTeam(c: Connection, t: TeamRow, conference: String?) = c.exec(

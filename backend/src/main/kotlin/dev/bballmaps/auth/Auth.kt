@@ -4,6 +4,7 @@ import dev.bballmaps.Config
 import dev.bballmaps.db.Db
 import dev.bballmaps.db.exec
 import dev.bballmaps.db.query
+import jakarta.mail.MessagingException
 import org.slf4j.LoggerFactory
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -26,6 +27,7 @@ data class Principal(val userId: Long, val email: String) {
 object Auth {
     private val log = LoggerFactory.getLogger(Auth::class.java)
     private val random = SecureRandom()
+    private val mailer = Config.smtp?.let(::Mailer)
     private val codeTtl = Duration.ofMinutes(15)
     private val sessionTtl = Duration.ofDays(90)
     private const val MAX_ATTEMPTS = 5
@@ -37,7 +39,7 @@ object Auth {
         return e
     }
 
-    /** Creates a 6-digit code for [email] and returns it (the caller decides whether to reveal it). */
+    /** Creates a 6-digit code for [email], emails it and returns it (the caller decides whether to reveal it). */
     fun requestCode(email: String): String {
         val e = normalizeEmail(email)
         val recent = Db.use { c ->
@@ -54,7 +56,17 @@ object Auth {
                 listOf(e, sha256(code), OffsetDateTime.now().plus(codeTtl)),
             )
         }
-        log.info("sign-in code for $e: $code")
+        val mailer = mailer
+        if (mailer == null) {
+            log.info("sign-in code for $e: $code") // local development: no email is set up
+        } else {
+            try {
+                mailer.sendCode(e, code)
+            } catch (ex: MessagingException) {
+                log.error("could not email a sign-in code", ex)
+                throw UserError("We couldn't send the email. Check the address and try again.")
+            }
+        }
         return code
     }
 
