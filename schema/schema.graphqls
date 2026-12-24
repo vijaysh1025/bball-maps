@@ -133,7 +133,7 @@ type GamePlan {
 }
 
 type LoginCodeResult {
-  "The code itself, only while the server runs with DEV_LOGIN_CODES (no email is sent yet)"
+  "The code itself, only while the server runs with DEV_LOGIN_CODES (local development)"
   devCode: String
   sent: Boolean!
 }
@@ -155,7 +155,7 @@ type Mutation {
   removeMyLink: Boolean!
   "Asks to link the account to a real person. PLAYER: personId is a player on the team's roster. COACH: personId is a listed coach, or leave it out and give name for unlisted staff."
   requestLink(name: String, personId: ID, role: Role!, teamId: ID!): AccountLink!
-  "Sends a 6-digit sign-in code to the email (locally: prints it, and returns it as devCode)"
+  "Sends a 6-digit sign-in code to the email (in local development it may be returned as devCode instead)"
   requestLoginCode(email: String!): LoginCodeResult!
   "Replaces the plan's assignments for a game. Coaches only."
   saveAssignments(assignments: [AssignmentInput!]!, gameId: ID!): GamePlan!

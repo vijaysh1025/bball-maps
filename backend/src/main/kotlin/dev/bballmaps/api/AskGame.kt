@@ -3,6 +3,7 @@ package dev.bballmaps.api
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
+import com.anthropic.errors.AnthropicException
 import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.models.beta.AnthropicBeta
 import com.anthropic.models.beta.messages.BetaCacheControlEphemeral
@@ -15,6 +16,7 @@ import com.anthropic.models.beta.messages.MessageCreateParams
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.generator.scalars.ID
 import com.github.benmanes.caffeine.cache.Caffeine
+import dev.bballmaps.auth.UserError
 import dev.bballmaps.domain.ShotZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -65,10 +67,10 @@ object AskGame {
 
     fun askBlocking(gameId: String, question: String, current: String?): GameAnswer {
         val q = question.trim().take(500)
-        require(q.isNotEmpty()) { "Ask a question about the game" }
-        val game = Repo.game(gameId) ?: throw IllegalArgumentException("No game $gameId")
+        if (q.isEmpty()) throw UserError("Ask a question about the game")
+        val game = Repo.game(gameId) ?: throw UserError("Unknown game")
         val transcript = transcripts.get(gameId) { transcript(game, Repo.plays(gameId)) }
-        if (transcript.isEmpty()) throw IllegalStateException("This game has no play-by-play yet: run `ingest reprocess`")
+        if (transcript.isEmpty()) throw UserError("This game has no play-by-play yet")
 
         val text = structuredAnswer(
             system = SYSTEM,
@@ -113,10 +115,13 @@ object AskGame {
             client.beta().messages().create(params)
         } catch (e: AnthropicServiceException) {
             log.warn("ask failed: ${e.statusCode()} ${e.message}")
-            throw IllegalStateException("Claude couldn't answer right now (${e.statusCode()})")
+            throw UserError("Claude couldn't answer right now (${e.statusCode()})")
+        } catch (e: AnthropicException) {
+            log.warn("ask failed: ${e.message}") // network trouble or no credentials
+            throw UserError("Claude couldn't answer right now")
         }
         if (response.stopReason().orElse(null) == BetaStopReason.REFUSAL) {
-            throw IllegalStateException("Claude declined that question. Try asking it another way.")
+            throw UserError("Claude declined that question. Try asking it another way.")
         }
         return response.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("")
     }

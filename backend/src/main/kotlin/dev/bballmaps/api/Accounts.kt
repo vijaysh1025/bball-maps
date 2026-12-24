@@ -49,7 +49,7 @@ data class Coach(val id: ID, val fullName: String, @GraphQLIgnore val teamId: St
 
 data class LoginCodeResult(
     val sent: Boolean,
-    @GraphQLDescription("The code itself, only while the server runs with DEV_LOGIN_CODES (no email is sent yet)")
+    @GraphQLDescription("The code itself, only while the server runs with DEV_LOGIN_CODES (local development)")
     val devCode: String?,
 )
 

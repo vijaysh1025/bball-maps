@@ -4,6 +4,7 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.generator.scalars.ID
 import com.expediagroup.graphql.server.operations.Query
 import dev.bballmaps.Config
+import dev.bballmaps.auth.UserError
 import graphql.schema.DataFetchingEnvironment
 
 class RootQuery : Query {
@@ -37,15 +38,26 @@ class RootQuery : Query {
         "Ask a plain-English question about one game. Returns filters and highlights for the game screen. " +
             "`current` optionally describes what the screen shows now, for follow-up questions.",
     )
-    suspend fun askGame(gameId: ID, question: String, current: String? = null): GameAnswer =
-        AskGame.ask(gameId.value, question, current)
+    suspend fun askGame(gameId: ID, question: String, current: String? = null, env: DataFetchingEnvironment): GameAnswer {
+        allowAsk(env)
+        return AskGame.ask(gameId.value, question, current)
+    }
 
     @GraphQLDescription(
         "Ask the app anything in plain English. Returns the screen to open (team, player or game) and what to " +
             "show there. `context` describes the current screen; `gameId` is the game on screen, if any.",
     )
-    suspend fun ask(question: String, context: String? = null, gameId: ID? = null): AskResult =
-        Ask.ask(question, context, gameId?.value)
+    suspend fun ask(question: String, context: String? = null, gameId: ID? = null, env: DataFetchingEnvironment): AskResult {
+        allowAsk(env)
+        return Ask.ask(question, context, gameId?.value)
+    }
+
+    /** Each question costs money, so only approved coaches and players may ask, within an hourly limit. */
+    private fun allowAsk(env: DataFetchingEnvironment) {
+        val user = env.principal()
+        Accounts.approved(user) ?: throw UserError("Only approved coaches and players can ask")
+        Limits.ask.check(user.userId.toString())
+    }
 
     // --- accounts and game plans ---
 
